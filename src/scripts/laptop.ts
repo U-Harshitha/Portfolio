@@ -161,7 +161,7 @@ const PCB = (c = '#10302A') => mat(c, { rough: 0.6, env: 0.6, coat: 0.7, coatRou
 const BLACK = (rough = 0.5) => mat('#121216', { rough, env: 0.6 });
 const OPEN = -1.88; // lid angle when open (about 108°)
 const F_MONO = '"JetBrains Mono Variable", ui-monospace, monospace';
-const F_DISP = '"Bricolage Grotesque Variable", sans-serif';
+const F_DISP = '"Instrument Sans Variable", system-ui, sans-serif'; // same sans as the page
 
 /* ───────────── the live display ─────────────
    Redrawn ~12 times a second: a boot screen, then an editor that types itself,
@@ -491,8 +491,8 @@ function stickerTexture(s: StickerInfo, i: number) {
     g.beginPath(); g.roundRect(34, 34, 252, 252, 56); g.fill(); g.stroke();
     g.save(); g.translate(160, 140); g.fillStyle = '#FFFDF7'; g.strokeStyle = INK; g.lineWidth = 8;
     drawIcon(g, s.icon); g.restore();
-    g.fillStyle = game ? '#FFFDF7' : INK; g.font = '700 40px "Kalam", cursive'; g.textAlign = 'center';
-    g.fillText(game ? 'play me' : s.title.toLowerCase(), 160, 262);
+    g.fillStyle = game ? '#FFFDF7' : INK; g.font = `700 38px ${F_DISP}`; g.textAlign = 'center';
+    g.fillText(game ? 'Play' : s.title, 160, 262);
   });
 }
 function drawIcon(g: CanvasRenderingContext2D, icon: string) {
@@ -870,10 +870,9 @@ export function createLaptop(o: Options): LaptopApi {
   }, pose([0, DECK_Y + DECK_H / 2 + 0.0035, 0.6]), pose([-2.2, 2.3, 1.15], [0.55, 0.3, 0], 0.62), [0.2, 0.78], [0.9, 0, 0]);
 
   // ── lid: aluminium outer shell, a backlit logo, stickers. Pivot on the hinge.
+  // two stickers, set off the logo: a travel one, and one for each game (x, z, size, tilt)
   const stickerSpots: [number, number, number, number][] = [
-    [-1.05, 0.45, 0.62, -0.18], [-0.25, 0.35, 0.5, 0.12], [0.6, 0.5, 0.6, -0.08], [1.2, 1.1, 0.5, 0.22],
-    [-1.15, 1.35, 0.55, 0.1], [-0.35, 1.25, 0.6, -0.2], [0.45, 1.5, 0.52, 0.15], [1.1, 1.75, 0.46, -0.12],
-    [-0.3, 1.88, 0.46, 0.14],
+    [-0.95, 1.45, 0.72, -0.14], [0.95, 0.55, 0.68, 0.12], [-0.95, 0.4, 0.6, 0.1], [0.95, 1.6, 0.6, -0.1],
   ];
   logoMat = new MeshBasicMaterial({ map: canvasTex(256, 256, (g) => {
     g.clearRect(0, 0, 256, 256);
@@ -1036,8 +1035,7 @@ export function createLaptop(o: Options): LaptopApi {
 
     // back glass: frosted, a camera plateau, the HU mark, and the stickers (it has no story of its own)
     const phoneStickers: [number, number, number, number][] = [
-      [-0.36, 1.05, 0.38, -0.15], [-0.4, 0.5, 0.34, 0.12], [0.38, 0.5, 0.34, -0.1], [-0.46, 0.02, 0.28, 0.1], [0.46, 0.05, 0.28, -0.14],
-      [-0.36, -0.45, 0.36, 0.18], [0.36, -0.42, 0.34, -0.1], [-0.38, -0.95, 0.36, -0.2], [0.36, -0.98, 0.36, 0.14],
+      [-0.32, 0.72, 0.46, -0.12], [0.3, -0.72, 0.46, 0.12], [0.32, 0.4, 0.4, 0.1], [-0.3, -0.35, 0.4, -0.1],
     ];
     logoMat = new MeshBasicMaterial(); // the phone's mark is polished, not backlit
     lidRig = add(null, (g) => {
@@ -1110,24 +1108,27 @@ export function createLaptop(o: Options): LaptopApi {
       r.lift = damp(r.lift, lift, 9, dtNow);
 
       // exploded target, or its slot back inside the case
+      // two paths, blended by how far the part is back in:
+      //  loose: scroll carries it from its place in the machine out to its exploded spot
+      //  installed: it sits in its slot and rides with the case, wherever the case is (no lag while scrolling)
       pE.set(E.pos[0] * kx, E.pos[1], E.pos[2] * kz);
-      pI.set(A1.pos[0], A1.pos[1], A1.pos[2]).add(chassis);
-      pE.lerp(pI, inst);
-      qE.setFromEuler(e1.set(E.rot[0], E.rot[1], E.rot[2], r.order));
-      qI.setFromEuler(e1.set(A1.rot[0], A1.rot[1], A1.rot[2], r.order));
-      qE.slerp(qI, clamp01(inst));
-      const sE = MathUtils.lerp(E.scale, 1, clamp01(inst));
-
-      // scroll: assembled → (exploded or installed)
       pA.set(A.pos[0], A.pos[1], A.pos[2]);
       qA.setFromEuler(e1.set(A.rot[0], A.rot[1], A.rot[2], r.order));
+      qE.setFromEuler(e1.set(E.rot[0], E.rot[1], E.rot[2], r.order));
       r.group.position.lerpVectors(pA, pE, t);
       r.group.position.y += r.lift + Math.sin(time * 0.8 + r.phase) * 0.07 * floatAmt * loose;
       r.group.position.addScaledVector(r.arc, Math.sin(Math.PI * t) * loose); // bulges mid-flight, zero at both ends
       qF.slerpQuaternions(qA, qE, t);
       sway.setFromEuler(e1.set(Math.sin(time * 0.6 + r.phase) * 0.035 * floatAmt * loose, 0, Math.cos(time * 0.5 + r.phase) * 0.035 * floatAmt * loose, 'XYZ'));
       qF.multiply(sway);
-      let scale = MathUtils.lerp(A.scale, sE, t);
+      let scale = MathUtils.lerp(A.scale, E.scale, t);
+      if (inst > 0.0001) {
+        pI.set(A1.pos[0], A1.pos[1], A1.pos[2]).add(chassis);
+        qI.setFromEuler(e1.set(A1.rot[0], A1.rot[1], A1.rot[2], r.order));
+        r.group.position.lerp(pI, inst);
+        qF.slerp(qI, clamp01(inst));
+        scale = MathUtils.lerp(scale, 1, clamp01(inst));
+      }
 
       // showcase: float in front of the camera and turn slowly
       if (show > 0.001) {
