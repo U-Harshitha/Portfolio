@@ -20,7 +20,7 @@ const elsewhere = [
     <p class="foot-big">Let's build <em>something.</em></p>
     <p class="foot-sub">Networking by day, everything else after hours. LinkedIn is the best place to reach me for now.</p>
     <p class="actions">
-      <a class="btn btn-primary" href="#trackpad" data-open="trackpad">Ping me</a>
+      <a class="btn btn-primary" href={L.linkedin} {...ext}>Message me on LinkedIn</a>
       {hasResume && <a class="btn" href={L.resume} download>Resume</a>}
     </p>
   </div>
@@ -37,7 +37,7 @@ const elsewhere = [
     </div>
     <div>
       <p class="foot-h mono">Colophon</p>
-      <p class="foot-note">The laptop is modelled in code with three.js, no model files. Built with Astro, hosted on Vercel. Set in Bricolage Grotesque, Instrument Sans, Instrument Serif and JetBrains Mono.</p>
+      <p class="foot-note">The laptop, and the phone you get on small screens, are modelled in code with three.js, no model files. Built with Astro, hosted on Vercel. Set in Bricolage Grotesque, Instrument Sans, Instrument Serif and JetBrains Mono.</p>
     </div>
   </div>
 

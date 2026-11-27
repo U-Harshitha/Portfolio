@@ -9,13 +9,16 @@ const store = {
   get: (k: string, s: Storage | null = safe(() => localStorage)) => safe(() => s?.getItem(k) ?? null),
   set: (k: string, v: string, s: Storage | null = safe(() => localStorage)) => safe(() => s?.setItem(k, v)),
 };
+// on phones the machine is a phone (decided before paint in Base.astro)
+const isPhone = root.classList.contains('phone-model');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, still ? 0 : ms));
 const data = JSON.parse($('#laptop-data')!.textContent!) as {
-  parts: { id: string; color: string; title: string; aspect: string; joke: string }[];
-  stickers: { id: string; icon: string; title: string; text: string; todo: boolean }[];
+  parts: { id: string; color: string; title: string; aspect: string; joke: string; phoneTitle: string; phoneJoke: string }[];
+  stickers: { id: string; icon: string; title: string; text: string; todo: boolean; href: string; cta: string }[];
   order: string[];
 };
+if (isPhone) data.parts.forEach((p) => { p.title = p.phoneTitle; p.joke = p.phoneJoke; });
 
 /* ───────────── theme ───────────── */
 const themeBtn = $('#theme-toggle')!;
@@ -36,16 +39,20 @@ const breakBtn = $('#break-toggle')!;
 const labels = new Map<string, HTMLElement>();
 $$('.labels [data-part]').forEach((el) => labels.set(el.dataset.part!, el));
 
+// on phones the intro text scrolls away first; the take-apart starts once the phone fills the screen
+const lead = () => (isPhone ? ($('.hero-copy', hero)?.offsetHeight ?? 0) : 0);
 function progress() {
   const r = hero.getBoundingClientRect();
-  const span = hero.offsetHeight - innerHeight;
-  return span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+  const L = lead();
+  const span = hero.offsetHeight - innerHeight - L;
+  return span > 0 ? Math.min(1, Math.max(0, (-r.top - L) / span)) : 0;
 }
 const tornEnd = () => hero.offsetTop + hero.offsetHeight - innerHeight;
 function onScroll() {
   const p = progress();
   root.style.setProperty('--p', p.toFixed(3));
   root.classList.toggle('torn', p > 0.85);
+  root.classList.toggle('scrolled', p > 0.04 || scrollY > hero.offsetHeight * 0.5);
   breakBtn.setAttribute('aria-pressed', String(p > 0.5));
   laptop?.setProgress(still ? (p > 0.5 ? 1 : 0) : p);
 }
@@ -69,6 +76,10 @@ function showSticker(id: string, at: { x: number; y: number }) {
   const t = $('.sp-text', pop)!;
   t.textContent = s.text;
   t.classList.toggle('todo-inline', s.todo);
+  const link = $<HTMLAnchorElement>('.sp-link', pop)!;
+  link.hidden = !s.href;
+  if (s.href) { link.href = s.href; link.textContent = s.cta || 'Open'; }
+  pop.dataset.sticker = id;
   pop.hidden = false;
   const r = sticky.getBoundingClientRect();
   pop.style.left = `${Math.min(r.width - 290, Math.max(12, at.x - r.left - 130))}px`;
@@ -97,6 +108,7 @@ $('#rebuild-reset')!.addEventListener('click', () => laptop?.reset());
     const { createLaptop } = await import('./laptop');
     laptop = createLaptop({
       canvas,
+      model: isPhone ? 'phone' : 'laptop',
       parts: data.parts,
       stickers: data.stickers,
       labels,
@@ -283,6 +295,32 @@ $$('[data-video]').forEach((box) => {
   const sync = () => { box.classList.toggle('is-playing', !v.paused); btn.setAttribute('aria-pressed', String(!v.paused)); };
   btn.addEventListener('click', () => (v.paused ? v.play().catch(() => {}) : v.pause()));
   v.addEventListener('play', sync); v.addEventListener('pause', sync);
+});
+
+/* ───────────── contact command bar: type to filter, Enter opens the top match ───────────── */
+$$<HTMLInputElement>('[data-cmdk]').forEach((input) => {
+  const bar = input.closest('.cmdk')!;
+  const rows = $$<HTMLAnchorElement>('[data-cmdk-row]', bar);
+  const empty = $('.cmdk-empty', bar);
+  const filter = (): HTMLAnchorElement | null => {
+    const q = input.value.trim().toLowerCase();
+    let first: HTMLAnchorElement | null = null;
+    for (const a of rows) {
+      const ok = !q || a.dataset.cmdkRow!.includes(q);
+      a.hidden = !ok;
+      a.classList.remove('is-first');
+      if (ok && !first) first = a;
+    }
+    if (q && first) first.classList.add('is-first');
+    if (empty) empty.hidden = !!first;
+    return first;
+  };
+  input.addEventListener('input', () => { filter(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    filter()?.click();
+  });
 });
 
 /* ───────────── footer: Bengaluru local time, back to top ───────────── */

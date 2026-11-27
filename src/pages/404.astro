@@ -1,0 +1,36 @@
+---
+// Shown for any address that doesn't exist (Vercel serves 404.html for static Astro sites).
+import Base from '../layouts/Base.astro';
+---
+<Base title="Not found · Harshitha Upadhyayula">
+  <main class="nf">
+    <p class="eyebrow mono">Error 404</p>
+    <h1 class="nf-title">This part isn't <em>in the machine.</em></h1>
+    <p class="nf-sub">The page you were looking for was never installed, or it fell out when I took things apart. Everything else is still here.</p>
+    <p class="actions">
+      <a class="btn btn-primary" href="/">Back to the laptop</a>
+      <a class="btn" href="/#parts">See every part</a>
+    </p>
+    <div class="nf-screw" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .nf { min-height: 100svh; display: grid; align-content: center; gap: 18px; padding: 48px clamp(16px, 6vw, 96px); position: relative; overflow: hidden; }
+  .nf-title { font: 600 clamp(2.4rem, 7vw, 5.6rem)/0.95 var(--font-display); font-stretch: 82%; letter-spacing: -0.035em; max-width: 14ch; }
+  .nf-title em { font: italic 400 1.04em/1 var(--font-serif); letter-spacing: -0.01em; }
+  .nf-sub { max-width: 46ch; color: var(--ink-2); font-size: 1.05rem; }
+  /* four screws that came loose, drifting where the part used to be */
+  .nf-screw { position: absolute; right: clamp(16px, 10vw, 160px); top: 50%; width: 180px; height: 180px; translate: 0 -50%; border: 1px dashed var(--line-2); border-radius: 28px; }
+  .nf-screw span { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #b9bcc3 45%, #7d8087); box-shadow: var(--elev-1); animation: drift 6s ease-in-out infinite; }
+  .nf-screw span::after { content: ''; position: absolute; inset: 8px 3px; background: #6b6e75; border-radius: 1px; }
+  .nf-screw span:nth-child(1) { left: 10px; top: 10px; }
+  .nf-screw span:nth-child(2) { right: 10px; top: 10px; animation-delay: -1.5s; }
+  .nf-screw span:nth-child(3) { left: 10px; bottom: 10px; animation-delay: -3s; }
+  .nf-screw span:nth-child(4) { right: -60px; bottom: -40px; animation-delay: -4.5s; rotate: 40deg; }
+  @keyframes drift { 50% { transform: translate(4px, -8px) rotate(25deg); } }
+  @media (max-width: 760px) { .nf-screw { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .nf-screw span { animation: none; } }
+</style>

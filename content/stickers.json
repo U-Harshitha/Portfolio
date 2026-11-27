@@ -1,5 +1,5 @@
 {
-  "_note": "Comic stickers on the laptop lid. Click one on the site to read it. kind: travel | hobby. icon: plane, camera, clapper, headphones, sneaker, code, books, mic, pin",
+  "_note": "Comic stickers on the laptop lid (or the phone back). Click one on the site to read it. icon: plane, camera, clapper, headphones, sneaker, code, books, pin, hangman. Optional href + cta add a button to the sticker card.",
   "stickers": [
     {
       "id": "travel",
@@ -56,6 +56,15 @@
       "kind": "travel",
       "title": "Home base",
       "text": "Bengaluru, India."
+    },
+    {
+      "id": "hangman",
+      "icon": "hangman",
+      "kind": "game",
+      "title": "Hangman",
+      "text": "A word game I built with Elixir and Phoenix. Guess the word before the drawing is finished.",
+      "href": "/hangman",
+      "cta": "Play Hangman"
     }
   ]
 }

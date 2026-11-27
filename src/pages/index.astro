@@ -15,8 +15,8 @@ const version = data.changelog[0]?.data.version ?? 'v1.0';
 
 // Everything the 3D script needs, handed over as data (no content lives in the script).
 const payload = {
-  parts: data.parts.map((p) => ({ id: p.id, color: p.color, title: p.title, aspect: p.aspect, joke: p.joke })),
-  stickers: stickers.stickers.map((s) => ({ id: s.id, icon: s.icon, title: s.title, text: todoText(s.text), todo: s.text.includes('TODO(') })),
+  parts: data.parts.map((p) => ({ id: p.id, color: p.color, title: p.title, aspect: p.aspect, joke: p.joke, phoneTitle: site.phone.names[p.id] ?? p.title, phoneJoke: site.phone.jokes[p.id] ?? p.joke })),
+  stickers: stickers.stickers.map((s: any) => ({ id: s.id, icon: s.icon, title: s.title, text: todoText(s.text), todo: s.text.includes('TODO('), href: s.href ?? '', cta: s.cta ?? '' })),
   order: site.partsOrder,
 };
 ---
@@ -52,7 +52,7 @@ const payload = {
         <p class="tagline">{site.tagline}</p>
         <p class="role">{site.role}.</p>
         <p class="now"><span class="now-key">Now</span> <span>{site.now.text}</span></p>
-        <p class="hero-how">Scroll to take my laptop apart. Open any part to see that side of me, and it clicks back in.</p>
+        <p class="hero-how">Scroll to take my <span data-laptop>laptop</span><span data-phone>phone</span> apart. Open any part to see that side of me, and it clicks back in.</p>
         <p class="ctas">
           <a class="btn btn-primary" href="#parts" data-action="tear">Take it apart</a>
           {hasResume ? <a class="btn" href={L.resume} download>Resume</a> : <a class="btn" href={L.linkedin} target="_blank" rel="noopener">LinkedIn</a>}
@@ -64,10 +64,10 @@ const payload = {
 
       <div class="labels" id="labels">
         {data.parts.map((p) => (
-          <button class="plabel" type="button" data-open={p.id} data-part={p.id} style={`--c:${p.color}`} aria-label={`Open ${p.title}: ${p.aspect}`}>
+          <button class="plabel" type="button" data-open={p.id} data-part={p.id} style={`--c:${p.color}`} aria-label={`Open ${p.aspect}`}>
             <span class="pl-dot" aria-hidden="true"></span>
             <span class="pl-text">
-              <span class="pl-name">{p.title}</span>
+              <span class="pl-name" data-laptop>{p.title}</span><span class="pl-name" data-phone>{site.phone.names[p.id] ?? p.title}</span>
               <span class="pl-aspect">{p.aspect}</span>
             </span>
           </button>
@@ -93,6 +93,7 @@ const payload = {
       <div class="sticker-pop" id="sticker-pop" role="status" aria-live="polite" hidden>
         <p class="sp-title"></p>
         <p class="sp-text"></p>
+        <a class="sp-link" href="#" hidden></a>
       </div>
 
       <div class="xray-legend mono" aria-label="How this page is built">
@@ -107,18 +108,27 @@ const payload = {
     </div>
   </section>
 
+  <script is:inline>
+    // on phones the intro sits above the phone as ordinary text (runs before first paint)
+    (function () {
+      if (!document.documentElement.classList.contains('phone-model')) return;
+      var h = document.getElementById('hero'), c = h && h.querySelector('.hero-copy'), st = h && h.querySelector('.sticky');
+      if (c && st) h.insertBefore(c, st);
+    })();
+  </script>
+
   <PartsIndex parts={data.parts} />
   <SiteFoot version={version} />
 
   <dialog id="room" class="room" aria-labelledby="room-title-live" data-x="dialog#room · part on the left, story on the right">
     <div class="room-stage" id="room-stage">
-      <button class="back" type="button" id="room-close"><span aria-hidden="true">←</span> back to the laptop</button>
+      <button class="back" type="button" id="room-close"><span aria-hidden="true">←</span> <span>back to the <span data-laptop>laptop</span><span data-phone>phone</span></span></button>
       <p class="stage-joke scribble" id="stage-joke"></p>
       <p class="stage-hint mono" aria-hidden="true">drag to turn it · it clicks back in when you leave</p>
     </div>
     <div class="room-panel">
       <span id="room-title-live" class="sr-only">Part details</span>
-      <div class="room-scroll" id="room-scroll">
+      <div class="room-scroll" id="room-scroll" tabindex="-1" autofocus>
         {data.parts.map((p) => <Room part={p} data={data} />)}
         <article class="room-page" id="changelog" data-part="changelog" style="--c:#F2B705" aria-labelledby="changelog-title">
           <header class="room-head">

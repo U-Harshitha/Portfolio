@@ -25,6 +25,13 @@ const site = {
   // Ids match the file names in content/parts/. Remove one to hide that room.
   partsOrder: ['screen', 'ram', 'speakers', 'cpu', 'ssd', 'keyboard', 'gpu', 'wifi', 'battery', 'trackpad'],
 
+  // On phones the laptop becomes a phone. Same ten stories; these are the parts' phone names,
+  // and the notes that would not make sense on a phone.
+  phone: {
+    names: { screen: 'Display', cpu: 'Chip', ssd: 'Storage', gpu: 'Camera', speakers: 'Speakers', ram: 'RAM', battery: 'Battery', keyboard: 'Sensors', wifi: 'Modem', trackpad: 'USB-C port' } as Record<string, string>,
+    jokes: { keyboard: 'it notices the details, then writes them down.', trackpad: 'plug in here to reach me.', gpu: 'turns ideas into things you can watch.' } as Record<string, string>,
+  },
+
   // How the index under the laptop groups the parts. A part left out of every group lands in a last "More" group.
   indexGroups: [
     { title: 'Who I am', note: 'A hello, the moments I keep, and dance.', parts: ['screen', 'ram', 'speakers'] },

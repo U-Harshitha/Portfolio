@@ -48,6 +48,8 @@ const themeAttr = site.defaultTheme === 'system' ? undefined : site.defaultTheme
         d.classList.remove('no-js'); d.classList.add('js');
         function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
         var t = get('theme'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+        // phones get a phone to take apart instead of a laptop (decided once, before paint)
+        if (window.matchMedia && matchMedia('(max-width: 760px)').matches) d.classList.add('phone-model');
       })();
     </script>
     <slot name="head" />

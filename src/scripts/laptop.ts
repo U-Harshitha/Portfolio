@@ -10,7 +10,7 @@ import {
   Euler, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial,
   MeshPhysicalMaterial, NeutralToneMapping, Object3D, PointLight, AdditiveBlending, OrthographicCamera, PCFSoftShadowMap, PerspectiveCamera,
   PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, Texture,
-  TubeGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, ExtrudeGeometry, Shape, Path,
+  TubeGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, ExtrudeGeometry, Shape, Path, ShapeGeometry,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HorizontalBlurShader } from 'three/examples/jsm/shaders/HorizontalBlurShader.js';
@@ -35,6 +35,8 @@ export interface LaptopApi {
 }
 interface Options {
   canvas: HTMLCanvasElement;
+  /** 'phone' builds a phone instead of a laptop (same parts, same stories) */
+  model?: 'laptop' | 'phone';
   parts: PartInfo[];
   stickers: StickerInfo[];
   labels: Map<string, HTMLElement>;
@@ -56,10 +58,14 @@ const rand = (k: number) => { const s = Math.sin(k * 12.9898) * 43758.5453; retu
 
 interface MatOpts { rough?: number; metal?: number; env?: number; map?: Texture; transparent?: boolean; coat?: number; coatRough?: number; roughMap?: Texture; aniso?: number }
 const mat = (color: string, o: MatOpts = {}) => {
-  const m = new MeshPhysicalMaterial({
-    color, roughness: o.rough ?? 0.55, metalness: o.metal ?? 0.05, map: o.map, transparent: o.transparent,
-    clearcoat: o.coat ?? 0, clearcoatRoughness: o.coatRough ?? 0.2, roughnessMap: o.roughMap, anisotropy: o.aniso ?? 0,
-  });
+  const p: Record<string, unknown> = {
+    color, roughness: o.rough ?? 0.55, metalness: o.metal ?? 0.05,
+    clearcoat: o.coat ?? 0, clearcoatRoughness: o.coatRough ?? 0.2, anisotropy: o.aniso ?? 0,
+  };
+  if (o.map) p.map = o.map;
+  if (o.transparent) p.transparent = true;
+  if (o.roughMap) p.roughnessMap = o.roughMap;
+  const m = new MeshPhysicalMaterial(p as any);
   m.envMapIntensity = o.env ?? 0.6;
   return m;
 };
@@ -97,6 +103,22 @@ function slab(w: number, h: number, d: number, r: number, bev = 0.01, hole?: [nu
   const g = new ExtrudeGeometry(shape, { depth: h - 2 * bev, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 18 });
   g.rotateX(-Math.PI / 2);
   g.translate(0, -(h - 2 * bev) / 2, 0);
+  return g;
+}
+function vslab(w: number, h: number, t: number, r: number, bev = 0.006, hole?: [number, number, number]) {
+  return slab(w, t, h, r, bev, hole).rotateX(Math.PI / 2);
+}
+// a flat label or panel facing +z (towards the viewer of a phone part)
+function face(w: number, h: number, m: any, at: V3, rotZ = 0) {
+  const x = new Mesh(new PlaneGeometry(w, h), m);
+  x.position.set(...at); x.rotation.z = rotZ; x.receiveShadow = true;
+  return x;
+}
+// a flat rounded rectangle facing +z, with 0..1 UVs (so a canvas texture fills it)
+function roundedPlane(w: number, h: number, r: number) {
+  const g = new ShapeGeometry(rrect(new Shape(), w, h, r), 12);
+  const uv = g.attributes.uv, pos = g.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + w / 2) / w, (pos.getY(i) + h / 2) / h);
   return g;
 }
 function mesh(geo: any, m: any, at: V3 = [0, 0, 0], shadow = true) {
@@ -268,6 +290,88 @@ function makeScreen() {
   };
 }
 
+/* ───────────── the phone's live display: a lock screen with the rebuild count ───────────── */
+function makePhoneScreen() {
+  const W = 540, H = 1152;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 8;
+  const bars = Array.from({ length: 24 }, (_, i) => 0.4 + 0.25 * Math.sin(i / 3));
+  const card = (x: number, y: number, w: number, h: number, r = 34) => {
+    g.fillStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 2; g.stroke();
+  };
+  let last = 0;
+  function draw(s: ScreenState) {
+    g.save();
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.beginPath(); g.roundRect(0, 0, W, H, 64); g.clip();
+    g.fillStyle = '#07080b'; g.fillRect(0, 0, W, H);
+    if (s.power < 0.02) { g.restore(); return; }
+    if (s.uiAge <= 0) {
+      const k = Math.min(1, s.bootAge / 1.1);
+      g.globalAlpha = Math.min(1, s.bootAge * 3);
+      g.fillStyle = '#F4F1EA'; g.font = `800 110px ${F_DISP}`; g.textAlign = 'center'; g.fillText('HU', W / 2, H / 2);
+      g.fillStyle = '#2a2c36'; g.fillRect(W / 2 - 110, H / 2 + 60, 220, 6);
+      g.fillStyle = '#F2B705'; g.fillRect(W / 2 - 110, H / 2 + 60, 220 * k, 6);
+      g.restore(); return;
+    }
+    g.globalAlpha = Math.min(1, s.uiAge * 2.5);
+    // wallpaper: the part colours, blurred into a dusk
+    const wall = g.createLinearGradient(0, 0, W * 0.4, H);
+    wall.addColorStop(0, '#1b2140'); wall.addColorStop(0.55, '#2c1736'); wall.addColorStop(1, '#0d2627');
+    g.fillStyle = wall; g.fillRect(0, 0, W, H);
+    for (const [x, y, rad, col] of [[W * 0.85, H * 0.12, 260, 'rgba(242,183,5,.35)'], [W * 0.1, H * 0.55, 300, 'rgba(224,48,122,.22)'], [W * 0.9, H * 0.85, 280, 'rgba(15,139,141,.3)']] as [number, number, number, string][]) {
+      const glow = g.createRadialGradient(x, y, 10, x, y, rad); glow.addColorStop(0, col); glow.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    }
+    const now = new Date();
+    // status bar
+    g.fillStyle = '#fff'; g.font = `600 26px ${F_DISP}`; g.textAlign = 'left';
+    g.fillText(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 52, 62);
+    for (let k = 0; k < 4; k++) { g.fillRect(W - 160 + k * 12, 60 - (k + 1) * 6, 8, (k + 1) * 6); }
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.roundRect(W - 96, 40, 44, 22, 6); g.stroke(); g.fillRect(W - 92, 44, 30, 14);
+    // date and clock
+    g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)'; g.font = `600 28px ${F_DISP}`;
+    g.fillText(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 200);
+    g.fillStyle = '#fff'; g.font = `700 168px ${F_DISP}`;
+    g.fillText(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), W / 2, 362);
+    // widgets: the rebuild ring and live network bars
+    card(36, 420, 222, 210); card(282, 420, 222, 210);
+    const cx = 147, cy = 520, rr = 58, frac = s.installed / Math.max(1, s.total);
+    g.lineWidth = 14; g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.stroke();
+    g.strokeStyle = '#F2B705'; g.beginPath(); g.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
+    g.fillStyle = '#fff'; g.font = `700 30px ${F_MONO}`; g.fillText(`${s.installed}/${s.total}`, cx, cy + 10);
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `600 18px ${F_MONO}`; g.fillText('REBUILD', cx, 610);
+    bars.shift(); bars.push(Math.min(0.95, Math.max(0.1, bars[bars.length - 1] + (Math.random() - 0.5) * 0.3)));
+    bars.forEach((b, i) => { g.fillStyle = i % 2 ? '#3A9AD9' : '#E0307A'; g.fillRect(304 + i * 7.6, 580 - b * 110, 5, b * 110); });
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('NET · GCVE', 393, 610);
+    // notifications
+    const note = (y: number, title: string, body: string) => {
+      card(28, y, W - 56, 118, 30);
+      g.fillStyle = '#F2B705'; g.beginPath(); g.roundRect(52, y + 28, 60, 60, 14); g.fill();
+      g.fillStyle = '#16151B'; g.font = `800 26px ${F_DISP}`; g.textAlign = 'center'; g.fillText('HU', 82, y + 68);
+      g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `700 24px ${F_DISP}`; g.fillText(title, 132, y + 52);
+      g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `500 22px ${F_DISP}`; g.fillText(body, 132, y + 86);
+    };
+    note(672, 'teardown', `${s.installed}/${s.total} parts back in`);
+    note(806, 'whoami.ts', s.torn > 0.5 ? 'Phone taken apart. Pick a part.' : 'Scroll to take it apart.');
+    // lock screen buttons and the home bar
+    for (const x of [96, W - 96]) { g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.arc(x, 1040, 42, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(W / 2 - 70, 1110, 140, 8, 4); g.fill();
+    g.restore();
+  }
+  return {
+    tex,
+    update(now: number, s: ScreenState) {
+      if (now - last < 90) return;
+      last = now;
+      draw(s);
+      tex.needsUpdate = true;
+    },
+  };
+}
+
 /* ───────────── textures ───────────── */
 
 /* ───────────── keyboard layout (a real laptop layout, in key units) ───────────── */
@@ -377,7 +481,8 @@ function grilleTexture(dot = 'rgba(10,10,14,.75)') {
 // Comic stickers: die-cut white border, bold outline, flat colour, an icon.
 const STICKER_COLORS = ['#F2B705', '#E5432F', '#3A9AD9', '#E0307A', '#4CAF50', '#F08A24', '#8E5BD8', '#0F8B8D'];
 function stickerTexture(s: StickerInfo, i: number) {
-  const col = STICKER_COLORS[i % STICKER_COLORS.length];
+  const game = s.icon === 'hangman';
+  const col = game ? '#2B2B33' : STICKER_COLORS[i % STICKER_COLORS.length];
   return canvasTex(320, 320, (g) => {
     g.clearRect(0, 0, 320, 320);
     g.lineJoin = 'round'; g.lineCap = 'round';
@@ -386,8 +491,8 @@ function stickerTexture(s: StickerInfo, i: number) {
     g.beginPath(); g.roundRect(34, 34, 252, 252, 56); g.fill(); g.stroke();
     g.save(); g.translate(160, 140); g.fillStyle = '#FFFDF7'; g.strokeStyle = INK; g.lineWidth = 8;
     drawIcon(g, s.icon); g.restore();
-    g.fillStyle = INK; g.font = '700 40px "Kalam", cursive'; g.textAlign = 'center';
-    g.fillText(s.title.toLowerCase(), 160, 262);
+    g.fillStyle = game ? '#FFFDF7' : INK; g.font = '700 40px "Kalam", cursive'; g.textAlign = 'center';
+    g.fillText(game ? 'play me' : s.title.toLowerCase(), 160, 262);
   });
 }
 function drawIcon(g: CanvasRenderingContext2D, icon: string) {
@@ -400,6 +505,16 @@ function drawIcon(g: CanvasRenderingContext2D, icon: string) {
     case 'sneaker': P([[-75, 40], [-70, -20], [-35, -25], [-10, 0], [40, 10], [75, 25], [75, 45]]); break;
     case 'code': g.font = `800 92px ${F_MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeText('</>', 0, 4); g.fillText('</>', 0, 4); break;
     case 'books': [[-60, 25, 120], [-50, -5, 100], [-40, -35, 85]].forEach(([x, y, w]) => { g.beginPath(); g.roundRect(x, y, w, 28, 5); g.fill(); g.stroke(); }); break;
+    case 'hangman': {
+      // a gallows, a stick figure halfway drawn, and the blanks of the word
+      g.strokeStyle = '#FFFDF7'; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(-62, 58); g.lineTo(-4, 58); g.moveTo(-40, 58); g.lineTo(-40, -66); g.lineTo(20, -66); g.lineTo(20, -46); g.stroke();
+      g.beginPath(); g.arc(20, -28, 17, 0, 7); g.stroke();
+      g.beginPath(); g.moveTo(20, -11); g.lineTo(20, 22); g.moveTo(20, 0); g.lineTo(2, 14); g.moveTo(20, 0); g.lineTo(38, 14); g.stroke();
+      g.strokeStyle = '#F2B705'; g.lineWidth = 7;
+      for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(8 + k * 18, 58); g.lineTo(20 + k * 18, 58); g.stroke(); }
+      break;
+    }
     case 'pin': g.beginPath(); g.moveTo(0, 70); g.bezierCurveTo(-60, 0, -55, -65, 0, -65); g.bezierCurveTo(55, -65, 60, 0, 0, 70); g.fill(); g.stroke(); g.fillStyle = INK; g.beginPath(); g.arc(0, -20, 18, 0, 7); g.fill(); break;
     default: g.beginPath(); g.arc(0, 0, 50, 0, 7); g.fill(); g.stroke();
   }
@@ -536,8 +651,27 @@ export function createLaptop(o: Options): LaptopApi {
     return rigs[rigs.length - 1];
   };
 
+  const PHONE = o.model === 'phone';
+  let baseRig!: PartRig, deckRig: PartRig | null = null, lidRig!: PartRig, screenRig!: PartRig;
+  let glowUniforms: { uPower: { value: number }; uSweep: { value: number }; uTime: { value: number } } | null = null;
+  let logoMat!: MeshBasicMaterial, dispMat!: MeshBasicMaterial, spill!: PointLight;
+  let screen!: { tex: CanvasTexture; update(now: number, s: ScreenState): void };
+  const keys: Mesh[] = [];
+  const keyTops: MeshPhysicalMaterial[] = [];
+  const keyHome: Vector3[] = [], keyFly: Vector3[] = [], keySpin: Euler[] = [], keyCol: number[] = [], keyRow: number[] = [];
+  const stickerMeshes: Mesh[] = [];
+  const grille = grilleTexture('rgba(255,255,255,.22)');
+  // remember where a sticker sits, so it can lift, wobble and peel from there
+  const keepSticker = (m: Mesh, id: string) => {
+    m.userData.sticker = id;
+    m.userData.p0 = m.position.clone(); m.userData.q0 = m.quaternion.clone();
+    m.userData.h = 0; m.userData.clickAt = -10;
+    stickerMeshes.push(m);
+  };
+  if (PHONE) buildPhone();
+  else {
   // ── bottom case: a unibody tub (rounded corners, thin walls) so installed parts stay visible; ports and feet
-  const baseRig = add(null, (g) => {
+  baseRig = add(null, (g) => {
     const alu = ALU();
     g.add(mesh(slab(3.2, 0.05, 2.2, CASE_R, 0.016), alu, [0, 0.025, 0]));
     g.add(mesh(slab(3.201, TUB_TOP - 0.022, 2.201, CASE_R, 0.0015, [3.1, 2.1, CASE_R - 0.05]), alu, [0, 0.022 + (TUB_TOP - 0.022) / 2, 0]));
@@ -591,7 +725,7 @@ export function createLaptop(o: Options): LaptopApi {
     for (let i = 0; i < 14; i++) fins.setMatrixAt(i, new Matrix4().makeTranslation(0.12 + i * 0.013, 0.1, 0));
     fins.castShadow = true; g.add(fins);
     g.add(flat(0.3, 0.06, mat('#ffffff', { map: partLabel('GPU', 'RENDERS IDEAS · 12GB', '#16151B', '#F4F1EA', 512, 100) }), [-0.12, 0.0855, 0.19]));
-  }, pose([0.35, 0.035, -0.45]), pose([0, 0.95, 2.0], [0.42, -0.1, 0], 2.05), [0.36, 0.9]);
+  }, pose([0.35, 0.035, -0.45]), pose([0, 1.15, 1.9], [0.42, -0.1, 0], 2.05), [0.36, 0.9]);
 
   // ── RAM: two SO-DIMMs with heat spreaders and labels
   add('ram', (g) => {
@@ -633,12 +767,15 @@ export function createLaptop(o: Options): LaptopApi {
   }, pose([0, 0.08, 0.55]), pose([0, 0.42, 3.0], [0.28, 0, 0], 1.1), [0.28, 0.82]);
 
   // ── speakers: a pair, each its own rig so they can move independently
-  const grille = grilleTexture('rgba(255,255,255,.22)');
   for (const side of [-1, 1]) {
     add('speakers', (g) => {
-      g.add(mesh(rb(0.3, 0.07, 0.56, 0.03), BLACK(0.55), [0, 0, 0]));
-      g.add(flat(0.26, 0.52, mat(color('speakers'), { rough: 0.6, env: 0.4 }), [0, 0.0352, 0]));
-      g.add(flat(0.26, 0.52, mat('#ffffff', { map: grille, transparent: true, rough: 0.6 }), [0, 0.036, 0]));
+      g.add(mesh(rb(0.3, 0.07, 0.56, 0.03), mat('#1d1e23', { rough: 0.45, env: 0.6, coat: 0.3 }), [0, 0, 0]));
+      g.add(mesh(rb(0.26, 0.012, 0.44, 0.02), mat('#2b2c32', { rough: 0.5 }), [0, 0.038, -0.03]));
+      g.add(flat(0.22, 0.4, mat(color('speakers'), { rough: 0.55, env: 0.5, coat: 0.4 }), [0, 0.0445, -0.03]));
+      g.add(flat(0.22, 0.4, mat('#ffffff', { map: grille, transparent: true, rough: 0.6 }), [0, 0.0447, -0.03]));
+      const port = mesh(new CylinderGeometry(0.035, 0.035, 0.08, 20), mat('#121216', { rough: 0.4 }), [0, 0.01, 0.27]); port.rotation.x = Math.PI / 2; g.add(port);
+      g.add(mesh(new BoxGeometry(0.05, 0.004, 0.22), mat('#C98A2C', { rough: 0.4, coat: 0.5 }), [-side * 0.17, 0, 0.1], false));
+      g.add(mesh(rb(0.07, 0.02, 0.05, 0.006), mat('#E9E6DF', { rough: 0.5 }), [-side * 0.17, 0.01, 0.22], false));
     }, pose([side * 1.38, 0.085, 0.55]), pose([side * 3.7, 0.65, 2.35], [0.32, 0, side * -0.15], 1.45), [0.3, 0.86], [0.6, 0, 0], side);
   }
 
@@ -662,9 +799,10 @@ export function createLaptop(o: Options): LaptopApi {
     }
     g.filter = 'none';
   }, false);
-  const glowUniforms = { uMask: { value: glowMask as Texture }, uTime: { value: 0 }, uPower: { value: 0 }, uSweep: { value: 0 } };
+  const glowU = { uMask: { value: glowMask as Texture }, uTime: { value: 0 }, uPower: { value: 0 }, uSweep: { value: 0 } };
+  glowUniforms = glowU;
   const glowPlane = new Mesh(new PlaneGeometry(GW, GD), new ShaderMaterial({
-    uniforms: glowUniforms,
+    uniforms: glowU,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
       uniform sampler2D uMask; uniform float uTime, uPower, uSweep; varying vec2 vUv;
@@ -686,7 +824,7 @@ export function createLaptop(o: Options): LaptopApi {
   // ── keyboard deck (top case): one bead-blasted slab with rounded corners, a black keyboard well,
   //    speaker grilles either side, the trackpad recess and the thumb scoop on the front edge
   const deckGrille = grilleTexture('rgba(12,12,16,.85)');
-  const deckRig = add('keyboard', (g) => {
+  deckRig = add('keyboard', (g) => {
     // the slab reaches down inside the case walls, so only its rounded top edge shows: one seamless side
     g.add(mesh(slab(3.198, DECK_H + 0.03, 2.198, CASE_R, 0.012), ALU_DECK(), [0, -0.015, 0]));
     // the well rises a hair above the deck, so the keys look set into it
@@ -702,9 +840,6 @@ export function createLaptop(o: Options): LaptopApi {
   const atlases = keyAtlases(layout, (k) => { const s = keySize(k); return s.w / s.d; });
   for (const t of [atlases.map, atlases.glow]) t.wrapS = t.wrapT = RepeatWrapping;
   const keySide = mat('#0c0c0f', { rough: 0.7, env: 0.25 });
-  const keys: Mesh[] = [];
-  const keyTops: MeshPhysicalMaterial[] = [];
-  const keyHome: Vector3[] = [], keyFly: Vector3[] = [], keySpin: Euler[] = [], keyCol: number[] = [], keyRow: number[] = [];
   const geoCache = new Map<string, RoundedBoxGeometry>();
   layout.forEach((k, i) => {
     const s = keySize(k);
@@ -720,33 +855,38 @@ export function createLaptop(o: Options): LaptopApi {
     scene.add(m); keys.push(m); keyTops.push(top);
     keyHome.push(new Vector3(X0 + k.x * U, KEY_Y, keyZ(k)));
     keyCol.push(k.x / 14.5); keyRow.push(k.row);
-    // torn down: the keys lift off as one floating sheet, rows fanning back a little
-    keyFly.push(new Vector3(0, 0.42 + k.row * 0.035, -0.06 * k.row));
-    keySpin.push(new Euler(-0.08 - k.row * 0.02, 0, 0));
+    // torn down: the keys lift off as one sheet that tips toward you, like a keyboard held up to the light
+    const SHEET = 0.62, dz = keyZ(k) + 0.455;
+    keyFly.push(new Vector3(0, 0.5 - dz * Math.sin(SHEET), dz * (Math.cos(SHEET) - 1)));
+    keySpin.push(new Euler(SHEET, 0, 0));
   });
 
   // ── trackpad: glass with a polished rim
   add('trackpad', (g) => {
     g.add(mesh(rb(1.38, 0.01, 0.84, 0.055, 4), mat('#72757B', { rough: 0.42, metal: 0.6, env: 0.55, coat: 0.15, coatRough: 0.3 }), [0, 0, 0]));
-  }, pose([0, DECK_Y + DECK_H / 2 + 0.0035, 0.6]), pose([0, 1.75, 0.55], [0.38, 0, 0], 1.15), [0.2, 0.78], [0.9, 0, 0]);
+    g.add(mesh(rb(1.3, 0.012, 0.76, 0.04), PCB('#15161b'), [0, -0.011, 0]));
+    g.add(mesh(rb(0.62, 0.02, 0.12, 0.02), SILVER(), [0, -0.024, -0.1]));
+    g.add(mesh(new BoxGeometry(0.1, 0.004, 0.3), mat('#C98A2C', { rough: 0.4, coat: 0.5 }), [0.45, -0.018, -0.48], false));
+  }, pose([0, DECK_Y + DECK_H / 2 + 0.0035, 0.6]), pose([-2.2, 2.3, 1.15], [0.55, 0.3, 0], 0.62), [0.2, 0.78], [0.9, 0, 0]);
 
   // ── lid: aluminium outer shell, a backlit logo, stickers. Pivot on the hinge.
   const stickerSpots: [number, number, number, number][] = [
     [-1.05, 0.45, 0.62, -0.18], [-0.25, 0.35, 0.5, 0.12], [0.6, 0.5, 0.6, -0.08], [1.2, 1.1, 0.5, 0.22],
     [-1.15, 1.35, 0.55, 0.1], [-0.35, 1.25, 0.6, -0.2], [0.45, 1.5, 0.52, 0.15], [1.1, 1.75, 0.46, -0.12],
+    [-0.3, 1.88, 0.46, 0.14],
   ];
-  const logoMat = new MeshBasicMaterial({ map: canvasTex(256, 256, (g) => {
+  logoMat = new MeshBasicMaterial({ map: canvasTex(256, 256, (g) => {
     g.clearRect(0, 0, 256, 256);
     g.fillStyle = '#ffffff'; g.font = `800 120px ${F_DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HU', 128, 136);
   }), transparent: true, toneMapped: false, color: new Color(0, 0, 0) });
-  const lidRig = add(null, (g) => {
+  lidRig = add(null, (g) => {
     g.add(mesh(slab(3.2, 0.036, 2.15, CASE_R, 0.012), ALU(), [0, 0.026, 1.075]));
     g.add(mesh(new CylinderGeometry(0.17, 0.17, 0.002, 64), mat('#C4C7CE', { metal: 1, rough: 0.06, env: 1.4 }), [0, 0.0445, 0.95]));
-    g.add(flat(0.3, 0.3, logoMat, [0, 0.0462, 0.95]));
+    g.add(flat(0.3, 0.3, logoMat, [0, 0.0462, 0.95], Math.PI)); // reads the right way up from behind the open lid
     o.stickers.slice(0, stickerSpots.length).forEach((s, i) => {
       const [x, z, size, tilt] = stickerSpots[i];
       const m = flat(size, size, mat('#ffffff', { map: stickerTexture(s, i), transparent: true, rough: 0.45, coat: 0.4 }), [x, 0.047 + i * 0.0003, z], tilt);
-      m.userData.sticker = s.id;
+      keepSticker(m, s.id);
       g.add(m);
     });
   }, (lid) => pose([0, HINGE_Y, -1.1], [OPEN * lid, 0, 0]), pose([-3.0, 2.15, -2.6], [-1.72, Math.PI, 0], 0.74), [0.14, 0.72]);
@@ -754,10 +894,10 @@ export function createLaptop(o: Options): LaptopApi {
   lidRig.arc.set(-0.6, 0.35, -1.3); // the lid swings back and left, away from the screen
 
   // ── screen: thin glossy bezel, camera notch, a live display under glass, and light that spills onto the keys
-  const screen = makeScreen();
-  const dispMat = new MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new Color(0, 0, 0) });
-  const spill = new PointLight('#c4d6f2', 0, 2.6, 2);
-  const screenRig = add('screen', (g) => {
+  screen = makeScreen();
+  dispMat = new MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new Color(0, 0, 0) });
+  spill = new PointLight('#c4d6f2', 0, 2.6, 2);
+  screenRig = add('screen', (g) => {
     g.add(mesh(slab(3.16, 0.02, 2.1, CASE_R - 0.012, 0.006), mat('#060607', { rough: 0.12, metal: 0.1, env: 0.9, coat: 1, coatRough: 0.03 }), [0, -0.017, 1.075]));
     const disp = new Mesh(new PlaneGeometry(3.06, 1.97), dispMat);
     disp.rotation.x = Math.PI / 2;
@@ -772,10 +912,168 @@ export function createLaptop(o: Options): LaptopApi {
     g.add(spill);
   }, (lid) => pose([0, HINGE_Y, -1.1], [OPEN * lid, 0, 0]), pose([3.0, 2.25, -2.1], [-1.72, 0, 0], 0.84), [0.0, 0.55], [-1.72, 0, 0]);
   screenRig.arc.set(0.6, 0.45, 1.2); // the screen comes forward and right first, clear of the lid
+  } // end of the laptop
+
+  /* ───────────── the phone: the same ten parts, built standing up and facing you ─────────────
+     Phone space: x across, y up from the bottom edge, z out of the screen. The whole phone turns
+     a little on its vertical axis (YAW) so you can see its edge; the intro swings it round. */
+  function buildPhone() {
+    const PW = 1.46, PH = 3.0, PT = 0.165, PR = 0.24, YAW = -0.38;
+    const yawAt = (l: number) => MathUtils.lerp(-1.3, YAW, l);
+    // assembled pose of something sitting at (x, y, z) in the phone
+    const at = (x: number, y: number, z: number) => (l: number) => {
+      const a = yawAt(l), c = Math.cos(a), sn = Math.sin(a);
+      return pose([x * c + z * sn, y - (1 - l) * 0.25, -x * sn + z * c], [0, a, 0]);
+    };
+    const TI = mat('#9C9891', { metal: 1, rough: 0.34, env: 0.95, roughMap: blasted() });
+    const BACK = mat('#D9D4CB', { rough: 0.5, env: 0.7, coat: 0.5, coatRough: 0.25 });
+    const KAPTON = mat('#C98A2C', { rough: 0.4, coat: 0.5 });
+    const CHASSIS_E = pose([0, 0.25, -2.6], [0, YAW, 0]);
+
+    // frame: a titanium band with rounded edges, buttons, antenna lines, the port and grilles
+    baseRig = add(null, (g) => {
+      g.add(mesh(vslab(PW, PH, PT * 0.92, PR, 0.03, [PW - 0.07, PH - 0.07, PR - 0.035]), TI, [0, PH / 2, 0]));
+      g.add(mesh(vslab(PW - 0.06, PH - 0.06, 0.012, PR - 0.03, 0.003), mat('#55575D', { metal: 0.8, rough: 0.5, env: 0.6 }), [0, PH / 2, -0.045]));
+      const btn = mat('#A39F98', { metal: 1, rough: 0.28, env: 1 });
+      for (const [y, h] of [[2.42, 0.12], [2.16, 0.2], [1.9, 0.2]]) g.add(mesh(rb(0.03, h, 0.06, 0.012), btn, [-PW / 2 - 0.008, y, 0]));
+      g.add(mesh(rb(0.03, 0.32, 0.06, 0.012), btn, [PW / 2 + 0.008, 2.05, 0]));
+      const band = mat('#6D6A65', { rough: 0.6 });
+      for (const y of [0.42, 2.68]) for (const x of [-1, 1]) g.add(mesh(new BoxGeometry(0.012, 0.025, PT * 0.7), band, [x * (PW / 2 - 0.002), y, 0], false));
+      g.add(mesh(rb(0.3, 0.03, 0.08, 0.015), BLACK(0.4), [0, 0.004, 0], false));
+      for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) g.add(mesh(new CylinderGeometry(0.012, 0.012, 0.02, 12), BLACK(0.5), [sx * (0.3 + i * 0.045), 0.004, 0], false));
+    }, at(0, 0, 0), CHASSIS_E, [0.25, 0.8], [0, 0, 0]);
+
+    // logic board: rides in the frame
+    add(null, (g) => {
+      g.add(mesh(vslab(1.28, 1.1, 0.022, 0.08, 0.004), PCB(), [0, 2.28, -0.02]));
+      const smd = new InstancedMesh(new BoxGeometry(1, 1, 1), BLACK(0.4), 90);
+      const m4 = new Matrix4();
+      for (let i = 0; i < 90; i++) {
+        m4.compose(new Vector3((rand(i + 3) - 0.5) * 1.15, 2.28 + (rand(i + 11) - 0.5) * 0.95, -0.004), new Quaternion(), new Vector3(0.02 + rand(i) * 0.05, 0.02 + rand(i + 7) * 0.04, 0.012));
+        smd.setMatrixAt(i, m4);
+        smd.setColorAt(i, new Color(rand(i + 5) > 0.75 ? '#C9CDD4' : rand(i + 9) > 0.85 ? '#B8734A' : '#15161B'));
+      }
+      smd.castShadow = true; g.add(smd);
+    }, at(0, 0, 0), CHASSIS_E, [0.25, 0.8], [0, 0, 0]);
+
+    // chip (CPU): substrate, heat spreader, engraving
+    add('cpu', (g) => {
+      g.add(mesh(rb(0.4, 0.4, 0.03, 0.02), mat(color('cpu'), { rough: 0.45, coat: 0.5 })));
+      g.add(mesh(rb(0.32, 0.32, 0.03, 0.03), SILVER(), [0, 0, 0.025]));
+      g.add(face(0.28, 0.28, mat('#ffffff', { map: engraving(['HU-CORE', 'GCVE · NET · 2026', 'SWE-01  4.2GHz']), metal: 0.85, rough: 0.28, env: 1 }), [0, 0, 0.0405]));
+    }, at(0.18, 2.32, 0.02), pose([-0.95, 2.8, 1.0], [0.18, 0.3, 0], 1.5), [0.3, 0.86], [0.2, 0, 0]);
+
+    // RAM
+    add('ram', (g) => {
+      g.add(mesh(rb(0.34, 0.2, 0.025, 0.01), BLACK(0.35)));
+      g.add(face(0.3, 0.16, mat('#ffffff', { map: partLabel('12GB', 'MEMORIES · LPDDR5X', color('ram'), '#16151B', 512, 270) }), [0, 0, 0.0131]));
+    }, at(-0.3, 2.45, 0.015), pose([0.95, 2.8, 1.0], [0.18, -0.3, 0], 1.6), [0.3, 0.84], [0.2, 0, 0]);
+
+    // storage (SSD): the NAND package
+    add('ssd', (g) => {
+      g.add(mesh(rb(0.34, 0.24, 0.025, 0.01), BLACK(0.35)));
+      g.add(face(0.3, 0.2, mat('#ffffff', { map: partLabel('1TB', 'PROJECTS SAVED', color('ssd'), '#16151B', 512, 340) }), [0, 0, 0.0131]));
+    }, at(-0.3, 2.1, 0.015), pose([-0.95, 1.6, 1.05], [0.15, 0.3, 0], 1.6), [0.34, 0.88], [0.2, 0, 0]);
+
+    // modem (Wi-Fi): a shielded board and its antenna leads
+    add('wifi', (g) => {
+      g.add(mesh(rb(0.36, 0.26, 0.018, 0.008), PCB('#141519')));
+      g.add(mesh(rb(0.3, 0.2, 0.02, 0.006), SILVER(), [0, 0, 0.015]));
+      g.add(face(0.24, 0.12, mat('#ffffff', { map: partLabel('5G', 'CONNECTS PEOPLE', color('wifi'), '#ffffff', 256, 140) }), [0, 0, 0.0255]));
+      for (const [x, c] of [[-0.08, '#ECE6F6'], [0.08, '#16151B']] as [number, string][]) {
+        const curve = new CatmullRomCurve3([new Vector3(x, 0.13, 0.01), new Vector3(x * 1.8, 0.2, 0.04), new Vector3(x * 2.6, 0.26, 0.02)]);
+        g.add(mesh(new TubeGeometry(curve, 24, 0.007, 8), mat(c, { rough: 0.5 })));
+      }
+    }, at(0.22, 1.9, 0.015), pose([0.95, 1.6, 1.05], [0.15, -0.3, 0], 1.6), [0.38, 0.9], [0.2, 0, 0]);
+
+    // camera (GPU): three lenses that poke through the back, a flash and a depth sensor
+    add('gpu', (g) => {
+      g.add(mesh(rb(0.62, 0.62, 0.07, 0.1), mat('#2A2B30', { rough: 0.5, metal: 0.4, env: 0.7 })));
+      g.add(face(0.4, 0.14, mat('#ffffff', { map: partLabel('48MP', 'RENDERS IDEAS', color('gpu'), '#ffffff', 512, 180) }), [0, -0.18, 0.0355]));
+      const barrelM = mat('#3B3C41', { metal: 1, rough: 0.3, env: 1 }), ringM = mat(color('gpu'), { metal: 0.6, rough: 0.3, env: 1 }), lensM = mat('#0C1830', { rough: 0.05, env: 1.6, coat: 1 });
+      for (const [x, y] of [[-0.14, 0.14], [-0.14, -0.14], [0.15, 0]]) {
+        for (const [rad, depth, z, m] of [[0.115, 0.09, -0.06, barrelM], [0.1, 0.004, -0.106, ringM], [0.075, 0.004, -0.109, lensM]] as [number, number, number, any][]) {
+          const c = mesh(new CylinderGeometry(rad, rad, depth, 40), m, [x, y, z]); c.rotation.x = Math.PI / 2; g.add(c);
+        }
+      }
+      for (const [y, col] of [[0.2, '#F7EBD2'], [-0.2, '#111']] as [number, string][]) { const d = mesh(new CylinderGeometry(0.04, 0.04, 0.02, 24), mat(col, { rough: 0.2, coat: 1 }), [0.17, y, -0.04]); d.rotation.x = Math.PI / 2; g.add(d); }
+    }, at(0.34, 2.62, -0.03), pose([0, 2.85, 1.2], [0.25, Math.PI * 0.82, 0], 1.0), [0.36, 0.9], [0.25, Math.PI * 0.8, 0]);
+
+    // battery: one big cell with a spec label and its connector tab
+    add('battery', (g) => {
+      g.add(mesh(rb(1.18, 1.5, 0.07, 0.06), BLACK(0.7)));
+      g.add(face(1.0, 0.6, mat('#ffffff', { map: partLabel('3,582 mAh', 'MOTIVATION · FAST CHARGE', color('battery'), '#16151B', 512, 300), coat: 0.3 }), [0, 0.1, 0.0355]));
+      g.add(mesh(new BoxGeometry(0.2, 0.06, 0.012), GOLD(), [0.4, 0.78, 0.02], false));
+    }, at(0, 0.98, -0.02), pose([0, 0.35, 0.75], [0.12, 0, 0], 0.52), [0.28, 0.82], [0.15, 0, 0]);
+
+    // speakers: two modules either side of the port
+    for (const side of [-1, 1]) {
+      add('speakers', (g) => {
+        g.add(mesh(rb(0.46, 0.18, 0.08, 0.03), mat('#222328', { rough: 0.5, env: 0.5 })));
+        g.add(face(0.4, 0.13, mat(color('speakers'), { rough: 0.6, env: 0.4 }), [0, 0, 0.0405]));
+        g.add(face(0.4, 0.13, mat('#ffffff', { map: grille, transparent: true }), [0, 0, 0.041]));
+        g.add(mesh(rb(0.2, 0.05, 0.04, 0.015), BLACK(0.4), [0, -0.11, 0]));
+        g.add(mesh(new BoxGeometry(0.05, 0.22, 0.004), KAPTON, [-side * 0.18, 0.16, -0.03], false));
+      }, at(side * 0.42, 0.17, 0), pose([side * 1.0, 0.45, 1.0], [0.15, side * -0.3, 0], 1.3), [0.3, 0.86], [0.2, 0, 0], side);
+    }
+
+    // sensors (keyboard): the depth-sensing bar behind the island
+    add('keyboard', (g) => {
+      g.add(mesh(rb(0.5, 0.1, 0.04, 0.04), mat('#1B1C21', { rough: 0.4, env: 0.7 })));
+      for (const [x, col] of [[-0.17, '#0C1830'], [-0.05, '#1a1a22'], [0.07, '#0C1830'], [0.18, color('keyboard')]] as [number, string][]) {
+        const d = mesh(new CylinderGeometry(0.022, 0.022, 0.01, 24), mat(col, { rough: 0.08, env: 1.4, coat: 1 }), [x, 0, 0.022]); d.rotation.x = Math.PI / 2; g.add(d);
+      }
+      g.add(mesh(new BoxGeometry(0.08, 0.25, 0.004), KAPTON, [0.2, -0.17, -0.01], false));
+    }, at(0, 2.86, 0.03), pose([0, 1.65, 1.15], [0.2, 0, 0], 1.6), [0.32, 0.86], [0.2, 0, 0]);
+
+    // USB-C port (trackpad): the metal housing, its opening, and the flex up to the board
+    add('trackpad', (g) => {
+      g.add(mesh(rb(0.34, 0.1, 0.1, 0.045), SILVER()));
+      g.add(mesh(rb(0.25, 0.004, 0.06, 0.002), BLACK(0.3), [0, -0.05, 0], false));
+      g.add(mesh(rb(0.14, 0.4, 0.006, 0.003), KAPTON, [0, 0.25, -0.03], false));
+      g.add(mesh(rb(0.18, 0.06, 0.02, 0.006), BLACK(0.5), [0, 0.46, -0.03], false));
+    }, at(0, 0.1, 0), pose([0, -0.95, 1.1], [-0.6, 0, 0], 1.3), [0.2, 0.78], [-0.6, 0, 0]);
+
+    // back glass: frosted, a camera plateau, the HU mark, and the stickers (it has no story of its own)
+    const phoneStickers: [number, number, number, number][] = [
+      [-0.36, 1.05, 0.38, -0.15], [-0.4, 0.5, 0.34, 0.12], [0.38, 0.5, 0.34, -0.1], [-0.46, 0.02, 0.28, 0.1], [0.46, 0.05, 0.28, -0.14],
+      [-0.36, -0.45, 0.36, 0.18], [0.36, -0.42, 0.34, -0.1], [-0.38, -0.95, 0.36, -0.2], [0.36, -0.98, 0.36, 0.14],
+    ];
+    logoMat = new MeshBasicMaterial(); // the phone's mark is polished, not backlit
+    lidRig = add(null, (g) => {
+      g.add(mesh(vslab(PW - 0.02, PH - 0.02, 0.016, PR - 0.01, 0.005), BACK));
+      g.add(mesh(rb(0.66, 0.66, 0.018, 0.13), mat('#E2DED6', { rough: 0.25, env: 0.9, coat: 1, coatRough: 0.06 }), [0.34, 1.12, -0.014]));
+      const disc = mesh(new CylinderGeometry(0.17, 0.17, 0.002, 64), mat('#C4C7CE', { metal: 1, rough: 0.06, env: 1.4 }), [0, 0.05, -0.0085]); disc.rotation.x = Math.PI / 2; g.add(disc);
+      const mark = face(0.3, 0.3, new MeshBasicMaterial({ map: canvasTex(256, 256, (c) => { c.clearRect(0, 0, 256, 256); c.fillStyle = '#2A2B30'; c.font = `800 120px ${F_DISP}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('HU', 128, 136); }), transparent: true }), [0, 0.05, -0.0098]);
+      mark.rotation.y = Math.PI; g.add(mark);
+      o.stickers.slice(0, phoneStickers.length).forEach((st, i) => {
+        const [x, y, size, tilt] = phoneStickers[i];
+        const m = face(size, size, mat('#ffffff', { map: stickerTexture(st, i), transparent: true, rough: 0.45, coat: 0.4 }), [x, y, -0.0102 - i * 0.0003]);
+        m.rotation.set(0, Math.PI, tilt);
+        keepSticker(m, st.id);
+        g.add(m);
+      });
+    }, at(0, 1.5, -0.0745), pose([-0.78, 4.2, 0.3], [0.1, Math.PI + 0.35, 0.05], 0.46), [0.14, 0.72], [0, Math.PI, 0]);
+    lidRig.arc.set(-0.6, 0.4, -0.8);
+
+    // display: black glass, the live lock screen, the island
+    screen = makePhoneScreen();
+    dispMat = new MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new Color(0, 0, 0) });
+    spill = new PointLight('#c4d6f2', 0, 1.5, 2);
+    screenRig = add('screen', (g) => {
+      g.add(mesh(vslab(PW - 0.01, PH - 0.01, 0.02, PR - 0.005, 0.006), mat('#050506', { rough: 0.1, env: 0.9, coat: 1, coatRough: 0.03 })));
+      const disp = new Mesh(roundedPlane(PW - 0.1, PH - 0.1, PR - 0.05), dispMat); disp.position.z = 0.0105; g.add(disp);
+      const glass = new Mesh(roundedPlane(PW - 0.04, PH - 0.04, PR - 0.02), new MeshPhysicalMaterial({ color: '#000000', roughness: 0.03, metalness: 0, transparent: true, opacity: 0.14, envMapIntensity: 1.8, clearcoat: 1 }));
+      glass.position.z = 0.0112; g.add(glass);
+      g.add(mesh(rb(0.36, 0.1, 0.004, 0.05), mat('#020203', { rough: 0.2, coat: 1 }), [0, PH / 2 - 0.17, 0.0125], false));
+      spill.position.set(0, 0, 0.6); g.add(spill);
+    }, at(0, 1.5, 0.0735), pose([0.78, 4.2, 0.55], [0.1, -0.35, -0.05], 0.46), [0.0, 0.55], [0, 0, 0]);
+    screenRig.arc.set(0.6, 0.4, 1.0);
+  }
 
   /* ───────────── state ───────────── */
   let target = 0, prog = 0, lid = o.reducedMotion ? 1 : 0, lidTarget = lid;
-  let hovered: string | null = null, showId: string | null = null, spin = 0, scrimAmt = 0;
+  let hovered: string | null = null, hoverSticker: string | null = null, showId: string | null = null, spin = 0, scrimAmt = 0;
   let introStart = 0, time = 0, last = performance.now(), rebuilt = 0, poweredAt = 0, dtNow = 1 / 60;
   // frame-rate independent easing toward a target (same feel at 60Hz and 120Hz)
   const damp = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
@@ -852,6 +1150,7 @@ export function createLaptop(o: Options): LaptopApi {
     }
 
     // keys ride on the deck; they scatter only while the deck is loose
+    if (deckRig) {
     const deck = deckRig.group;
     const looseDeck = (1 - clamp01(deckRig.inst)) * (1 - ease(clamp01(deckRig.show)));
     const hoverLift = hovered === 'keyboard' && p > 0.85 && looseDeck > 0.9 ? 0.14 : 0;
@@ -867,6 +1166,7 @@ export function createLaptop(o: Options): LaptopApi {
       keys[k].position.copy(v);
       keys[k].quaternion.copy(qA);
       keys[k].scale.setScalar(deck.scale.x);
+    }
     }
 
     // the floor follows the case down
@@ -888,16 +1188,26 @@ export function createLaptop(o: Options): LaptopApi {
   function placeCamera(p: number) {
     const aspect = W / H;
     portrait = aspect < 0.9;
-    kx = portrait ? 0.5 : 1;
-    kz = portrait ? 1.3 : 1;
-    const far = Math.max(1, 1.62 / aspect);
     const t = ease(clamp01(p));
-    const pa = Math.max(1, 2.1 * (0.46 / aspect)), pe = Math.max(1, 1.5 * (0.46 / aspect));
-    camA.set(0.6, 3.4, 7.8).multiplyScalar(portrait ? pa : far);
-    camE.set(0, 7.0, 14.2).multiplyScalar(portrait ? pe : far);
-    camera.position.lerpVectors(camA, camE, t);
-    if (!o.reducedMotion) camera.position.x += Math.sin(time * 0.25) * 0.25 * t * (1 - scrimAmt);
-    look.set(0, MathUtils.lerp(0.6, 1.3, t), MathUtils.lerp(0, 0.4, t));
+    if (PHONE) {
+      kx = Math.min(1.7, Math.max(1, aspect / 0.5)); kz = 1; // wider screens: the parts spread sideways
+      const dA = Math.max(9.4, 0.95 / (0.268 * aspect)), dE = Math.max(14.5, 1.75 / (0.268 * aspect));
+      camA.set(0.9, 2.2, dA);
+      camE.set(0.2, 2.9, dE);
+      camera.position.lerpVectors(camA, camE, t);
+      if (!o.reducedMotion) camera.position.x += Math.sin(time * 0.25) * 0.2 * t * (1 - scrimAmt);
+      look.set(0, MathUtils.lerp(1.5, 2.05, t), 0);
+    } else {
+      kx = portrait ? 0.5 : 1;
+      kz = portrait ? 1.3 : 1;
+      const far = Math.max(1, 1.62 / aspect);
+      const pa = Math.max(1, 2.1 * (0.46 / aspect)), pe = Math.max(1, 1.5 * (0.46 / aspect));
+      camA.set(0.6, 3.4, 7.8).multiplyScalar(portrait ? pa : far);
+      camE.set(0, 7.0, 14.2).multiplyScalar(portrait ? pe : far);
+      camera.position.lerpVectors(camA, camE, t);
+      if (!o.reducedMotion) camera.position.x += Math.sin(time * 0.25) * 0.25 * t * (1 - scrimAmt);
+      look.set(0, MathUtils.lerp(0.6, 1.3, t), MathUtils.lerp(0, 0.4, t));
+    }
     // once every part is back in, glide down to the rebuilt laptop
     rebuilt = damp(rebuilt, installedSet.size >= totalParts ? 1 : 0, 2.2, dtNow);
     if (rebuilt > 0.001) {
@@ -907,7 +1217,8 @@ export function createLaptop(o: Options): LaptopApi {
     }
     camera.lookAt(look);
     const off = 1 - t;
-    if (portrait) camera.setViewOffset(W, H, 0, -H * (0.14 * off + 0.1 * t), W, H);
+    if (PHONE) camera.setViewOffset(W, H, 0, -H * 0.02 * off, W, H);
+    else if (portrait) camera.setViewOffset(W, H, 0, -H * (0.14 * off + 0.1 * t), W, H);
     else camera.setViewOffset(W, H, -W * 0.17 * off, 0, W, H);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
@@ -926,20 +1237,23 @@ export function createLaptop(o: Options): LaptopApi {
   /* ───────────── labels follow their parts ───────────── */
   const box = new Box3();
   const rigOf = (id: string) => rigs.find((x) => x.id === id);
-  function anchor(id: string) {
-    const r = rigOf(id);
-    if (!r) return v.set(0, 0, 0);
-    const targetObj = id === 'speakers' ? rigs.filter((x) => x.id === 'speakers').pop()!.group : r.group;
-    box.setFromObject(targetObj);
-    box.getCenter(v);
-    v.y = box.max.y + 0.08;
-    if (id === 'screen' || id === 'battery') v.z = box.max.z;
-    if (id === 'keyboard') v.z = box.min.z;
-    return v;
+  const corner = new Vector3();
+  function projectTop(obj: Object3D, extra: Object3D[] = []) {
+    box.setFromObject(obj);
+    for (const x of extra) box.expandByObject(x);
+    let top = Infinity, left = Infinity, rgt = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+      const sx = (corner.x * 0.5 + 0.5) * W, sy = (-corner.y * 0.5 + 0.5) * H;
+      top = Math.min(top, sy); left = Math.min(left, sx); rgt = Math.max(rgt, sx);
+    }
+    return { x: (left + rgt) / 2, y: top - 2 };
   }
   function project(id: string) {
-    anchor(id).project(camera);
-    return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    const r = rigOf(id);
+    if (!r) return { x: NaN, y: NaN };
+    if (id === 'keyboard' && keys.length) return projectTop(r.group, keys); // the floating keys sit above the deck
+    return projectTop(id === 'speakers' ? rigs.filter((x) => x.id === 'speakers').pop()!.group : r.group);
   }
   function placeLabels(p: number) {
     const base = clamp01((p - 0.8) / 0.15) * (1 - scrimAmt);
@@ -947,8 +1261,8 @@ export function createLaptop(o: Options): LaptopApi {
       let show = base;
       if (id === 'stickers') {
         show *= 1 - clamp01(lidRig.inst * 1.5);
-        box.setFromObject(lidRig.group); box.getCenter(v); v.y = box.max.y + 0.05; v.project(camera);
-        el.style.transform = `translate(${(v.x * 0.5 + 0.5) * W}px, ${(-v.y * 0.5 + 0.5) * H}px)`;
+        const q = projectTop(lidRig.group);
+        el.style.transform = `translate(${q.x}px, ${q.y}px)`;
       } else {
         const r = rigOf(id);
         if (r) show *= 1 - clamp01(r.inst * 1.5);
@@ -974,14 +1288,15 @@ export function createLaptop(o: Options): LaptopApi {
     const obj = hit(e);
     o.canvas.style.cursor = obj ? 'pointer' : '';
     const partId = obj?.userData.part ?? null;
+    hoverSticker = obj?.userData.sticker ?? null;
     if (partId !== hovered) { hovered = partId; o.onHover(partId); }
   });
-  o.canvas.addEventListener('pointerleave', () => { hovered = null; o.onHover(null); });
+  o.canvas.addEventListener('pointerleave', () => { hovered = null; hoverSticker = null; o.onHover(null); });
   o.canvas.addEventListener('click', (e) => {
     const obj = hit(e);
     if (!obj) return;
     const at = { x: e.clientX, y: e.clientY };
-    if (obj.userData.sticker) o.onSticker(obj.userData.sticker, at);
+    if (obj.userData.sticker) { obj.userData.clickAt = time; o.onSticker(obj.userData.sticker, at); }
     else if (obj.userData.part) o.onPick(obj.userData.part, at);
   });
 
@@ -992,6 +1307,25 @@ export function createLaptop(o: Options): LaptopApi {
       if (!mm.isMesh || mm === shadowPlane || mm === scrim || mm === blurPlane) return;
       const ms = (Array.isArray(mm.material) ? mm.material : [mm.material]) as MeshPhysicalMaterial[];
       ms.forEach((x) => { if (!x.transparent && !(x as any).isMeshBasicMaterial) { x.wireframe = on; x.needsUpdate = true; } });
+    });
+  }
+
+  /* ───────────── stickers: lift on hover, peel when tapped, and now and then one waves for attention ───────────── */
+  const nrm = new Vector3(), qPeel = new Quaternion(), qWob = new Quaternion(), AX = new Vector3(1, 0, 0), AZ = new Vector3(0, 0, 1);
+  function animateStickers(dt: number) {
+    const torn = prog > 0.85 && !showId;
+    stickerMeshes.forEach((m, i) => {
+      const u = m.userData;
+      const invite = torn && !hoverSticker && ((time + i * 0.9) % 7) < 0.45 ? 0.6 : 0;
+      u.h = o.reducedMotion ? 0 : damp(u.h, u.sticker === hoverSticker ? 1 : invite, 10, dt);
+      const pt = (time - u.clickAt) / 0.7;
+      const peel = o.reducedMotion || pt < 0 || pt > 1 ? 0 : Math.sin(Math.PI * pt) * (1 - pt * 0.35);
+      nrm.copy(AZ).applyQuaternion(u.q0);
+      m.position.copy(u.p0).addScaledVector(nrm, 0.004 * u.h + 0.05 * peel);
+      qPeel.setFromAxisAngle(AX, -0.9 * peel);
+      qWob.setFromAxisAngle(AZ, Math.sin(time * 14 + i) * 0.05 * u.h);
+      m.quaternion.copy(u.q0).multiply(qPeel).multiply(qWob);
+      m.scale.setScalar(1 + 0.12 * u.h + 0.06 * peel);
     });
   }
 
@@ -1020,10 +1354,13 @@ export function createLaptop(o: Options): LaptopApi {
     dispMat.color.setScalar(power);
     logoMat.color.setScalar(power * 0.9);
     spill.intensity = power * 0.4;
-    const lifted = ease(clamp01((prog - 0.1) / 0.6)) * (1 - clamp01(deckRig.inst)) * (1 - clamp01(deckRig.show));
-    glowUniforms.uPower.value = power * (1 - 0.85 * lifted);
-    glowUniforms.uSweep.value = sweep;
-    glowUniforms.uTime.value = time;
+    if (deckRig && glowUniforms) {
+      const lifted = ease(clamp01((prog - 0.1) / 0.6)) * (1 - clamp01(deckRig.inst)) * (1 - clamp01(deckRig.show));
+      glowUniforms.uPower.value = power * (1 - 0.85 * lifted);
+      glowUniforms.uSweep.value = sweep;
+      glowUniforms.uTime.value = time;
+    }
+    animateStickers(dt);
     for (let k = 0; k < keyTops.length; k++) keyTops[k].emissiveIntensity = power * 0.9 * clamp01((sweep - keyCol[k]) * 6);
     screen.update(now, { power, bootAge: Math.max(0, age), uiAge, installed: installedSet.size, total: totalParts, torn: prog });
     placeCamera(prog);

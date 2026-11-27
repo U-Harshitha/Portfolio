@@ -35,7 +35,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
   <header class="ix-head">
     <p class="eyebrow mono">Contents · {rows.length} components</p>
     <h2 id="parts-title" class="ix-title">Ten components. <em>One person.</em></h2>
-    <p class="ix-sub">Every part of the laptop opens onto a different side of my work and life. Take it apart above, or go straight to one here.</p>
+    <p class="ix-sub">Every part of the <span data-laptop>laptop</span><span data-phone>phone</span> opens onto a different side of my work and life. Take it apart above, or go straight to one here.</p>
   </header>
 
   <div class="ix-groups">
@@ -53,7 +53,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
               <a class="edit-card" href={`#${r.id}`} data-open={r.id} data-part={r.id} data-dark={r.dark ? 'true' : 'false'}>
                 <span class="edit-n">{r.n}</span>
                 <span class="edit-text">
-                  <span class="edit-kind mono">{r.kind} · {r.title}</span>
+                  <span class="edit-kind mono"><span data-laptop>{r.kind} · {r.title}</span><span data-phone>{r.kind} · {site.phone.names[r.id] ?? r.title}</span></span>
                   <span class="edit-name">{r.name}</span>
                   <span class="edit-holds">{r.holds}</span>
                 </span>

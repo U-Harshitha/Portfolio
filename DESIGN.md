@@ -2,6 +2,12 @@
 
 Decisions and why. Newest version first.
 
+## v3.0: a phone on phones, stickers that move, a cleaner finish
+
+- **Phone model** (`buildPhone()` in laptop.ts): on screens 760px wide or less (decided before paint in Base.astro, class `phone-model`) the machine is a phone. Same ten stories; phone names come from `phone.names` in site.config (Display, Chip, Storage, Camera, Speakers, RAM, Battery, Sensors, Modem, USB-C port) and a few notes from `phone.jokes`. It stands facing you, turns in on load while the lock screen boots, and comes apart into rows that fit a narrow screen. Parts snap back onto the board in the titanium frame, the same rebuild loop as the laptop.
+- **Stickers**: lift and wobble under the pointer, peel when tapped, and one at a time waves for attention once the machine is apart. The card peels up with a folded corner. A ninth sticker is a Hangman game; stickers can carry `href` and `cta` in stickers.json.
+- **Fixes**: the lid logo reads the right way up; labels sit above each part's outline; the keys lift as a tilted sheet; speakers and trackpad have real insides; the contact command bar filters as you type; the top-bar button only shows once you scroll; the footer offers a LinkedIn message; a real 404 page; the share image is a screenshot of the current hero (`public/og.png`).
+
 ## v2.6: a MacBook-style body
 
 Still built in code (so it can still come apart), reshaped to read as a modern unibody notebook: extruded slabs with rounded plan corners (`slab()` in laptop.ts) instead of square boxes; a thinner base whose side is one smooth wall; near-flush black keys sitting in a recessed black well with wider gaps and clean sans legends; a large trackpad in the shell colour, flush with a hairline gap; speaker grilles either side of the keys; a thumb scoop on the front edge; one long dark hinge barrel; slim ports in the side walls. The shell is space grey and bead-blasted (a fine even grain) instead of brushed. No maker logo: the lid keeps the HU mark. The screen spill and the back rim light were turned down so the deck reads as one even tone.

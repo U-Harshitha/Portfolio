@@ -59,8 +59,9 @@ const chat: [string, string][] = [
 >
   <header class="room-head">
     <figure class="room-art"><PartArt id={part.id} c={color} /></figure>
-    <p class="room-part mono">{part.title}</p>
+    <p class="room-part mono"><span data-laptop>{part.title}</span><span data-phone>{site.phone.names[part.id] ?? part.title}</span></p>
     <h2 id={`${part.id}-title`} class="room-title">{names[nameIdx]}</h2>
+    <p class="room-joke" aria-hidden="true"><span data-laptop>{part.joke}</span><span data-phone>{site.phone.jokes[part.id] ?? part.joke}</span></p>
     <div class="room-lede"><Intro /></div>
   </header>
 
@@ -276,10 +277,11 @@ const chat: [string, string][] = [
       <>
         <section class="sec">
           <div class="cmdk">
-            <div class="cmdk-input"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg><span>Reach Harshitha…</span><kbd class="mono">⌘K</kbd></div>
+            <label class="cmdk-input"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg><span class="sr-only">Filter the ways to reach me</span><input type="search" data-cmdk placeholder="Reach Harshitha…" autocomplete="off" spellcheck="false" /><kbd class="mono" aria-hidden="true">↵ opens</kbd></label>
             <p class="cmdk-group mono">actions</p>
+            <p class="cmdk-empty" hidden>Nothing matches. Try LinkedIn or GitHub.</p>
             {contacts.map((c) => (
-              <a class="cmdk-row" href={c.href} {...(c.ext ? ext : {})} download={c.download ? '' : undefined}><span class="cmdk-icon mono" aria-hidden="true">{c.key}</span><span class="cmdk-label">Open {c.label}</span><span class="cmdk-detail mono">{c.detail}</span><kbd class="mono">↵</kbd></a>
+              <a class="cmdk-row" data-cmdk-row={`${c.label} ${c.detail}`.toLowerCase()} href={c.href} {...(c.ext ? ext : {})} download={c.download ? '' : undefined}><span class="cmdk-icon mono" aria-hidden="true">{c.key}</span><span class="cmdk-label">Open {c.label}</span><span class="cmdk-detail mono">{c.detail}</span><kbd class="mono">↵</kbd></a>
             ))}
           </div>
         </section>
