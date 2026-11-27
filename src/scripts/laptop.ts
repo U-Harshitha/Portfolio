@@ -10,7 +10,7 @@ import {
   Euler, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial,
   MeshPhysicalMaterial, NeutralToneMapping, Object3D, PointLight, AdditiveBlending, OrthographicCamera, PCFSoftShadowMap, PerspectiveCamera,
   PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, Texture,
-  TubeGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, ExtrudeGeometry, Shape, Path, ShapeGeometry,
+  TubeGeometry, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, ExtrudeGeometry, Shape, Path, ShapeGeometry, InstancedBufferAttribute,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HorizontalBlurShader } from 'three/examples/jsm/shaders/HorizontalBlurShader.js';
@@ -20,7 +20,6 @@ export interface PartInfo { id: string; color: string; title: string }
 export interface StickerInfo { id: string; icon: string; title: string }
 export interface LaptopApi {
   setProgress(p: number): void;
-  setXray(on: boolean): void;
   /** fly a part to the showcase in front of the camera */
   focus(id: string): void;
   /** send the showcased part away; install=true snaps it back into the laptop */
@@ -180,8 +179,8 @@ const CODE: [string, string][][] = [
 const CODE_CHARS = CODE.reduce((n, ln) => n + ln.reduce((m, [t]) => m + t.length, 0) + 1, 0);
 interface ScreenState { power: number; bootAge: number; uiAge: number; installed: number; total: number; torn: number }
 function makeScreen() {
-  const W = 1280, H = 800;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const W = 1280, H = 800, RES = 0.8; // drawn in 1280×800 units onto a 1024×640 canvas
+  const c = document.createElement('canvas'); c.width = W * RES; c.height = H * RES;
   const g = c.getContext('2d')!;
   const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 8;
   const cpu = Array.from({ length: 64 }, (_, i) => 0.35 + 0.2 * Math.sin(i / 5));
@@ -202,6 +201,7 @@ function makeScreen() {
   };
   let last = 0;
   function draw(s: ScreenState) {
+    g.setTransform(RES, 0, 0, RES, 0, 0);
     g.fillStyle = '#07080b'; g.fillRect(0, 0, W, H);
     if (s.power < 0.02) return;
     // boot screen
@@ -282,7 +282,7 @@ function makeScreen() {
   return {
     tex,
     update(now: number, s: ScreenState) {
-      if (now - last < 80) return;
+      if (now - last < (s.torn > 0.3 ? 220 : 100)) return;
       last = now;
       draw(s);
       tex.needsUpdate = true;
@@ -566,7 +566,8 @@ const easeBack = (t: number) => { const c = 1.4; return 1 + (c + 1) * Math.pow(t
 
 export function createLaptop(o: Options): LaptopApi {
   const renderer = new WebGLRenderer({ canvas: o.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let pixelRatio = Math.min(devicePixelRatio, innerWidth * devicePixelRatio > 2600 ? 1.5 : 2);
+  renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping; // product-photography colour response
   renderer.toneMappingExposure = 1.0;
@@ -581,7 +582,7 @@ export function createLaptop(o: Options): LaptopApi {
   const key = new DirectionalLight('#FFF4E6', 1.6);
   key.position.set(4, 10, 6);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = 0.02;
@@ -670,8 +671,9 @@ export function createLaptop(o: Options): LaptopApi {
   let glowUniforms: { uPower: { value: number }; uSweep: { value: number }; uTime: { value: number } } | null = null;
   let logoMat!: MeshBasicMaterial, dispMat!: MeshBasicMaterial, spill!: PointLight;
   let screen!: { tex: CanvasTexture; update(now: number, s: ScreenState): void };
-  const keys: Mesh[] = [];
-  const keyTops: MeshPhysicalMaterial[] = [];
+  const keys: Object3D[] = []; // where each key is (a transform only); they are drawn by keyMeshes
+  const keyMeshes: InstancedMesh[] = [];
+  const keyRef: { im: InstancedMesh; j: number; glow: InstancedBufferAttribute; col: Color }[] = [];
   const keyHome: Vector3[] = [], keyFly: Vector3[] = [], keySpin: Euler[] = [], keyCol: number[] = [], keyRow: number[] = [];
   const stickerMeshes: Mesh[] = [];
   const grille = grilleTexture('rgba(255,255,255,.22)');
@@ -850,23 +852,45 @@ export function createLaptop(o: Options): LaptopApi {
     g.add(mesh(rb(0.42, 0.012, 0.05, 0.006), mat('#6b6d73', { metal: 1, rough: 0.5, env: 0.8 }), [0, DECK_H / 2 - 0.004, 1.088], false));
   }, pose([0, DECK_Y, 0]), pose([0, 1.95, -0.65], [0.24, 0, 0], 0.95), [0.15, 0.72], [0.75, 0, 0]);
 
-  // ── keys: a real layout, sculpted caps, backlit legends
+  // ── keys: a real layout, sculpted caps, backlit legends.
+  //    Drawn as one instanced mesh per key size (a handful of draws, not 90 keys × 6 faces): every
+  //    instance picks its own cell of the legend atlas and carries its own backlight level.
   const atlases = keyAtlases(layout, (k) => { const s = keySize(k); return s.w / s.d; });
-  for (const t of [atlases.map, atlases.glow]) t.wrapS = t.wrapT = RepeatWrapping;
-  const keySide = mat('#0c0c0f', { rough: 0.7, env: 0.25 });
-  const geoCache = new Map<string, RoundedBoxGeometry>();
+  const cellScale = new Vector2(1 / KB_COLS, 1 / atlases.rows);
+  const bySize = new Map<string, number[]>();
   layout.forEach((k, i) => {
-    const s = keySize(k);
-    const gk = `${s.w.toFixed(3)}x${s.d.toFixed(3)}`;
-    if (!geoCache.has(gk)) geoCache.set(gk, rb(s.w, 0.022, s.d, 0.009, 3));
-    const cell = (t: Texture) => { const c = t.clone(); c.repeat.set(1 / KB_COLS, 1 / atlases.rows); c.offset.set((i % KB_COLS) / KB_COLS, 1 - (Math.floor(i / KB_COLS) + 1) / atlases.rows); return c; };
-    const top = mat('#ffffff', { map: cell(atlases.map), rough: 0.62, env: 0.25 });
-    top.emissiveMap = cell(atlases.glow);
-    top.emissive = new Color(k.hl ? '#ffc43a' : '#cfeaff');
-    top.emissiveIntensity = 0;
-    const m = new Mesh(geoCache.get(gk)!, [keySide, keySide, top, keySide, keySide, keySide]);
-    m.castShadow = true; m.receiveShadow = true; m.userData.part = 'keyboard';
-    scene.add(m); keys.push(m); keyTops.push(top);
+    const sz = keySize(k), gk = `${sz.w.toFixed(3)}x${sz.d.toFixed(3)}`;
+    if (!bySize.has(gk)) bySize.set(gk, []);
+    bySize.get(gk)!.push(i);
+  });
+  bySize.forEach((idxs) => {
+    const sz = keySize(layout[idxs[0]]);
+    const geo = rb(sz.w, 0.022, sz.d, 0.009, 3);
+    geo.clearGroups();
+    // only the cap's top carries a legend: every other face samples the cell's plain corner
+    const nrm = geo.attributes.normal, uv = geo.attributes.uv;
+    for (let v = 0; v < uv.count; v++) if (nrm.getY(v) < 0.7) uv.setXY(v, 0.04, 0.04);
+    const aCell = new InstancedBufferAttribute(new Float32Array(idxs.length * 2), 2);
+    const aGlow = new InstancedBufferAttribute(new Float32Array(idxs.length * 3), 3);
+    geo.setAttribute('aCell', aCell); geo.setAttribute('aGlow', aGlow);
+    const m = mat('#ffffff', { map: atlases.map, rough: 0.62, env: 0.25 });
+    m.emissiveMap = atlases.glow; m.emissive = new Color('#ffffff'); m.emissiveIntensity = 1;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCellScale = { value: cellScale };
+      sh.vertexShader = 'attribute vec2 aCell;\nattribute vec3 aGlow;\nuniform vec2 uCellScale;\nvarying vec3 vGlow;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = aCell + vMapUv * uCellScale;\n  vEmissiveMapUv = vMapUv;\n  vGlow = aGlow;');
+      sh.fragmentShader = 'varying vec3 vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vGlow;');
+    };
+    m.customProgramCacheKey = () => 'keycap-instanced';
+    const im = new InstancedMesh(geo, m, idxs.length);
+    idxs.forEach((i, j) => {
+      aCell.setXY(j, (i % KB_COLS) / KB_COLS, 1 - (Math.floor(i / KB_COLS) + 1) / atlases.rows);
+      keyRef[i] = { im, j, glow: aGlow, col: new Color(layout[i].hl ? '#ffc43a' : '#cfeaff') };
+    });
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.userData.part = 'keyboard';
+    scene.add(im); keyMeshes.push(im);
+  });
+  layout.forEach((k) => {
+    keys.push(new Object3D());
     keyHome.push(new Vector3(X0 + k.x * U, KEY_Y, keyZ(k)));
     keyCol.push(k.x / 14.5); keyRow.push(k.row);
     // torn down: the keys lift off as one sheet that tips toward you, like a keyboard held up to the light
@@ -1182,6 +1206,8 @@ export function createLaptop(o: Options): LaptopApi {
       keys[k].quaternion.copy(qA);
       keys[k].scale.setScalar(deck.scale.x);
     }
+    for (let k = 0; k < keys.length; k++) { keys[k].updateMatrix(); keyRef[k].im.setMatrixAt(keyRef[k].j, keys[k].matrix); }
+    for (const im of keyMeshes) { im.instanceMatrix.needsUpdate = true; im.boundingBox = null; im.boundingSphere = null; }
     }
 
     // the floor follows the case down
@@ -1267,7 +1293,7 @@ export function createLaptop(o: Options): LaptopApi {
   function project(id: string) {
     const r = rigOf(id);
     if (!r) return { x: NaN, y: NaN };
-    if (id === 'keyboard' && keys.length) return projectTop(r.group, keys); // the floating keys sit above the deck
+    if (id === 'keyboard' && keyMeshes.length) return projectTop(r.group, keyMeshes); // the floating keys sit above the deck
     return projectTop(id === 'speakers' ? rigs.filter((x) => x.id === 'speakers').pop()!.group : r.group);
   }
   function placeLabels(p: number) {
@@ -1315,16 +1341,6 @@ export function createLaptop(o: Options): LaptopApi {
     else if (obj.userData.part) o.onPick(obj.userData.part, at);
   });
 
-  /* ───────────── x-ray ───────────── */
-  function setXray(on: boolean) {
-    scene.traverse((m) => {
-      const mm = m as Mesh;
-      if (!mm.isMesh || mm === shadowPlane || mm === scrim || mm === blurPlane) return;
-      const ms = (Array.isArray(mm.material) ? mm.material : [mm.material]) as MeshPhysicalMaterial[];
-      ms.forEach((x) => { if (!x.transparent && !(x as any).isMeshBasicMaterial) { x.wireframe = on; x.needsUpdate = true; } });
-    });
-  }
-
   /* ───────────── stickers: lift on hover, peel when tapped, and now and then one waves for attention ───────────── */
   const nrm = new Vector3(), qPeel = new Quaternion(), qWob = new Quaternion(), AX = new Vector3(1, 0, 0), AZ = new Vector3(0, 0, 1);
   function animateStickers(dt: number) {
@@ -1346,8 +1362,11 @@ export function createLaptop(o: Options): LaptopApi {
 
   /* ───────────── loop ───────────── */
   let frameNo = 0;
+  // adaptive quality: if frames run slow, draw at a lower resolution (checked once a second, only ever steps down)
+  let slowAcc = 0, slowN = 0, settleUntil = performance.now() + 3500;
   function frame(now: number) {
     requestAnimationFrame(frame);
+    const frameStart = last;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (document.hidden) return;
     time += dt;
@@ -1376,7 +1395,11 @@ export function createLaptop(o: Options): LaptopApi {
       glowUniforms.uTime.value = time;
     }
     animateStickers(dt);
-    for (let k = 0; k < keyTops.length; k++) keyTops[k].emissiveIntensity = power * 0.9 * clamp01((sweep - keyCol[k]) * 6);
+    for (let k = 0; k < keyRef.length; k++) {
+      const g = power * 0.9 * clamp01((sweep - keyCol[k]) * 6), kr = keyRef[k];
+      kr.glow.setXYZ(kr.j, kr.col.r * g, kr.col.g * g, kr.col.b * g);
+    }
+    for (const im of keyMeshes) (im.geometry.attributes.aGlow as InstancedBufferAttribute).needsUpdate = true;
     screen.update(now, { power, bootAge: Math.max(0, age), uiAge, installed: installedSet.size, total: totalParts, torn: prog });
     placeCamera(prog);
     applyPoses(prog);
@@ -1390,7 +1413,7 @@ export function createLaptop(o: Options): LaptopApi {
       if (want !== r.onTop) {
         r.onTop = want;
         r.group.traverse((m) => m.layers.set(want ? 1 : 0));
-        if (r === deckRig) keys.forEach((k) => k.layers.set(want ? 1 : 0));
+        if (r === deckRig) keyMeshes.forEach((k) => k.layers.set(want ? 1 : 0));
       }
       onTop ||= want;
     }
@@ -1404,13 +1427,19 @@ export function createLaptop(o: Options): LaptopApi {
       camera.layers.set(0);
       renderer.autoClear = true;
     }
+    if (now > settleUntil) {
+      slowAcc += now - frameStart; slowN++;
+      if (slowN >= 60) {
+        if (slowAcc / slowN > 22 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); settleUntil = now + 1500; }
+        slowAcc = 0; slowN = 0;
+      }
+    }
   }
   scene.traverse((o) => { if ((o as any).isLight) o.layers.enableAll(); });
   requestAnimationFrame(frame);
 
   return {
     setProgress: (p) => { target = clamp01(p); },
-    setXray,
     focus: (id) => {
       rigs.forEach((r) => { r.showTarget = r.id === id ? 1 : 0; });
       showId = rigOf(id) ? id : null;

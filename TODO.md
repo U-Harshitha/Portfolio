@@ -21,7 +21,7 @@ Placeholders are now filled so the site looks finished. Facts come from your res
 ## Still missing
 - [ ] **A photo of you.** `PersonalDetails/Pictures/` only has the Google Cloud office-wall photo (no person in it). Drop your photo there, run `npm run media`, and set `portrait` in `content/photos.json`. The screen room shows an "HU" monogram until then.
 - [ ] **Second dance video.** `PersonalDetails/Dance Video/` has one .mp4 and one .jpeg (cupcakes). Drop the second clip in and run `npm run media`; it appears in the Dance room automatically.
-- [ ] Instagram (dance) URL, YouTube URL (when it launches), public email: all in `content/site.config.ts`. Buttons appear automatically once set.
+- [ ] Public email, in `content/site.config.ts` (Instagram and YouTube are set). Buttons appear automatically once set.
 - [ ] Confirm the GitHub link `github.com/U-Harshitha` (from your resume).
 - [ ] Telugu-English flavour: want a line or two? Tell me where.
 

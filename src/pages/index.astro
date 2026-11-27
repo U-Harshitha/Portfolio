@@ -28,18 +28,16 @@ const payload = {
       <span class="mark-glyph" aria-hidden="true">H.U.</span>
       <span class="mark-sub mono">teardown {version}</span>
     </a>
+    <div class="topbar-right">
+    <button class="tool-break" type="button" id="break-toggle" aria-pressed="false">
+      <span class="when-off">Take it apart</span><span class="when-on">Put it back</span>
+    </button>
     <div class="tools">
-      <button class="tool tool-break" type="button" id="break-toggle" aria-pressed="false">
-        <span class="when-off">Take it apart</span><span class="when-on">Put it back</span>
-      </button>
-      <button class="tool" type="button" id="xray-toggle" aria-pressed="false" title="See how this site is built">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="1" /><path d="M3 8h14M3 12h14M8 3v14M12 3v14" /></svg>
-        <span class="tool-label">X-ray</span>
-      </button>
       <button class="tool" type="button" id="theme-toggle" title="Switch light or dark">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" class="fill" /></svg>
         <span class="sr-only">Switch theme, currently </span><span class="theme-label tool-label" aria-live="polite">light</span>
       </button>
+    </div>
     </div>
   </header>
 
@@ -96,15 +94,6 @@ const payload = {
         <a class="sp-link" href="#" hidden></a>
       </div>
 
-      <div class="xray-legend mono" aria-label="How this page is built">
-        <strong>how it's built</strong>
-        <ol class="flow">
-          <li>content/*.md</li>
-          <li>Astro build</li>
-          <li>HTML + three.js laptop</li>
-          <li>Vercel</li>
-        </ol>
-      </div>
     </div>
   </section>
 

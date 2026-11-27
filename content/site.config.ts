@@ -43,8 +43,8 @@ const site = {
   links: {
     linkedin: 'https://www.linkedin.com/in/harshitha-upadhyayula',
     github: 'https://github.com/U-Harshitha', // from your resume
-    instagram: '', // TODO(harshitha): your dance Instagram URL
-    youtube: '', // TODO(harshitha): channel URL once it launches
+    instagram: 'https://www.instagram.com/hershie.moves/',
+    youtube: 'https://www.youtube.com/@harshitha.deepdives',
     email: '', // TODO(harshitha): public contact email
     // NOTE: public/resume.pdf currently includes your phone number. Swap in a public version before deploying.
     resume: '/resume.pdf',

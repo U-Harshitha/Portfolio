@@ -40,7 +40,8 @@ const contacts = [
   { label: 'LinkedIn', detail: '/in/harshitha-upadhyayula', href: L.linkedin, key: 'L', ext: true },
   L.github && { label: 'GitHub', detail: 'U-Harshitha', href: L.github, key: 'G', ext: true },
   L.email && { label: 'Email', detail: L.email, href: `mailto:${L.email}`, key: 'E', ext: false },
-  L.instagram && { label: 'Instagram', detail: 'dance', href: L.instagram, key: 'I', ext: true },
+  L.youtube && { label: 'YouTube', detail: '@harshitha.deepdives', href: L.youtube, key: 'Y', ext: true },
+  L.instagram && { label: 'Instagram', detail: '@hershie.moves', href: L.instagram, key: 'I', ext: true },
   hasResume && { label: 'Resume', detail: 'PDF', href: L.resume, key: 'R', ext: false, download: true },
 ].filter(Boolean) as { label: string; detail: string; href: string; key: string; ext: boolean; download?: boolean }[];
 const isCurrent = (end: string) => /present/i.test(end);
@@ -161,7 +162,7 @@ const chat: [string, string][] = [
         <ol class="queue">
           <li class="job done"><span class="job-state mono">rendered</span><a href={L.linkedin} {...ext}><strong>LinkedIn posts</strong></a><span class="job-desc">Breakdowns of how systems work, ongoing.</span></li>
           {L.youtube
-            ? <li class="job done"><span class="job-state mono">rendered</span><a href={L.youtube} {...ext}><strong>YouTube channel</strong></a><span class="job-desc">Face-to-camera tech videos.</span></li>
+            ? <li class="job done"><span class="job-state mono">rendered</span><a href={L.youtube} {...ext}><strong>YouTube · @harshitha.deepdives</strong></a><span class="job-desc">Deep dives into how tech works, face to camera.</span></li>
             : <li class="job running"><span class="job-state mono">rendering</span><strong>YouTube channel</strong><span class="job-desc">Face-to-camera tech videos.</span><span class="job-bar" aria-hidden="true"></span></li>}
           <li class="job queued"><span class="job-state mono">queued</span><strong>Podcast</strong><span class="job-desc">Conversations with people who build things.</span></li>
         </ol>
@@ -175,7 +176,7 @@ const chat: [string, string][] = [
             </ul>
           </>
         )}
-        <p class="actions"><a class="btn btn-primary" href={L.linkedin} {...ext}>Follow on LinkedIn</a></p>
+        <p class="actions">{L.youtube && <a class="btn btn-primary" href={L.youtube} {...ext}>Watch on YouTube</a>}<a class:list={['btn', !L.youtube && 'btn-primary']} href={L.linkedin} {...ext}>Follow on LinkedIn</a></p>
       </section>
     )}
 
@@ -204,7 +205,7 @@ const chat: [string, string][] = [
           })}
         </section>
         <section class="sec">
-          {L.instagram ? <a class="btn btn-primary" href={L.instagram} {...ext}>Follow the dance on Instagram</a> : <p class="aside">More clips on Instagram soon.</p>}
+          {L.instagram ? <a class="btn btn-primary" href={L.instagram} {...ext}>Follow @hershie.moves on Instagram</a> : <p class="aside">More clips on Instagram soon.</p>}
         </section>
       </>
     )}

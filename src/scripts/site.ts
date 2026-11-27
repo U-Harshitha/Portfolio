@@ -165,15 +165,6 @@ function tickCursors(now: number) {
 }
 requestAnimationFrame(tickCursors);
 
-/* ───────────── X-ray ───────────── */
-const xrayBtn = $('#xray-toggle')!;
-xrayBtn.addEventListener('click', () => {
-  const on = root.dataset.xray !== 'on';
-  if (on) root.dataset.xray = 'on'; else delete root.dataset.xray;
-  xrayBtn.setAttribute('aria-pressed', String(on));
-  laptop?.setXray(on);
-});
-
 /* ───────────── rooms: the part flies out, its story slides in ───────────── */
 const room = $<HTMLDialogElement>('#room')!;
 const scroller = $('#room-scroll')!;
