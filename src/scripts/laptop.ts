@@ -479,9 +479,10 @@ function grilleTexture(dot = 'rgba(10,10,14,.75)') {
 }
 
 // Comic stickers: die-cut white border, bold outline, flat colour, an icon.
+const GAME_ICONS = ['hangman', 'maze']; // game stickers are dark and read "Play"
 const STICKER_COLORS = ['#F2B705', '#E5432F', '#3A9AD9', '#E0307A', '#4CAF50', '#F08A24', '#8E5BD8', '#0F8B8D'];
 function stickerTexture(s: StickerInfo, i: number) {
-  const game = s.icon === 'hangman';
+  const game = GAME_ICONS.includes(s.icon);
   const col = game ? '#2B2B33' : STICKER_COLORS[i % STICKER_COLORS.length];
   return canvasTex(320, 320, (g) => {
     g.clearRect(0, 0, 320, 320);
@@ -513,6 +514,19 @@ function drawIcon(g: CanvasRenderingContext2D, icon: string) {
       g.beginPath(); g.moveTo(20, -11); g.lineTo(20, 22); g.moveTo(20, 0); g.lineTo(2, 14); g.moveTo(20, 0); g.lineTo(38, 14); g.stroke();
       g.strokeStyle = '#F2B705'; g.lineWidth = 7;
       for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(8 + k * 18, 58); g.lineTo(20 + k * 18, 58); g.stroke(); }
+      break;
+    }
+    case 'maze': {
+      // a little maze with a way in (top left) and out (bottom right), and a lit wand-tip at the entrance
+      g.strokeStyle = '#FFFDF7'; g.lineWidth = 9;
+      g.beginPath();
+      g.moveTo(-34, -62); g.lineTo(62, -62); g.lineTo(62, 34);
+      g.moveTo(62, 62); g.lineTo(-62, 62); g.lineTo(-62, -62);
+      g.moveTo(-34, -30); g.lineTo(30, -30); g.lineTo(30, 0);
+      g.moveTo(-62, 0); g.lineTo(0, 0); g.lineTo(0, 30);
+      g.moveTo(-30, 30); g.lineTo(30, 30); g.lineTo(30, 62);
+      g.stroke();
+      g.fillStyle = '#F2B705'; g.beginPath(); g.arc(-48, -46, 10, 0, 7); g.fill();
       break;
     }
     case 'pin': g.beginPath(); g.moveTo(0, 70); g.bezierCurveTo(-60, 0, -55, -65, 0, -65); g.bezierCurveTo(55, -65, 60, 0, 0, 70); g.fill(); g.stroke(); g.fillStyle = INK; g.beginPath(); g.arc(0, -20, 18, 0, 7); g.fill(); break;

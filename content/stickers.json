@@ -1,5 +1,5 @@
 {
-  "_note": "Stickers on the laptop lid (or the phone back): one for travel, and one per game I build. Click one on the site to open its card. icon: plane, pin, hangman (and the others drawn in laptop.ts). Optional href + cta add a button to the card.",
+  "_note": "Stickers on the laptop lid (or the phone back): one for travel, and one per game I build. Click one on the site to open its card. icon: plane, pin, hangman, maze (and the others drawn in laptop.ts). Optional href + cta add a button to the card.",
   "stickers": [
     {
       "id": "travel",
@@ -16,6 +16,15 @@
       "text": "A word game I built with Elixir and Phoenix. Guess the word before the drawing is finished.",
       "href": "/hangman",
       "cta": "Play Hangman"
+    },
+    {
+      "id": "maze",
+      "icon": "maze",
+      "kind": "game",
+      "title": "Maze",
+      "text": "A wizarding maze that shifts while you walk it, built with Elixir and Phoenix. Its library shows how ten maze algorithms work, step by step.",
+      "href": "/maze",
+      "cta": "Enter the Maze"
     }
   ]
 }

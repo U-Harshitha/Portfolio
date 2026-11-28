@@ -114,6 +114,12 @@ After that, every `git push` redeploys the site automatically.
 Link to it with a plain `<a href="/hangman">`. If the Render service URL ever changes, update both
 `destination` hosts in `vercel.json`.
 
+### Maze game at /maze
+`/maze` is proxied the same way (see `rewrites` in `vercel.json`) to the Phoenix app from
+[U-Harshitha/Maze-in-Phoenix](https://github.com/U-Harshitha/Maze-in-Phoenix), hosted on Render.
+It has a sticker on the lid next to Hangman's. If the Render service URL ever changes, update both
+`destination` hosts in `vercel.json`.
+
 ### Open Research Nexus at /research
 `/research` is proxied the same way (see `rewrites` in `vercel.json`) to the static site from
 [U-Harshitha/Open-Research-Platform](https://github.com/U-Harshitha/Open-Research-Platform), hosted on Render

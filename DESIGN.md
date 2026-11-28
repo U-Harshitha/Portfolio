@@ -5,7 +5,7 @@ Decisions and why. Newest version first.
 ## v3.0: a phone on phones, stickers that move, a cleaner finish
 
 - **Type system**: three families only. Instrument Serif for display (the name, panel titles, the index, big numbers), Instrument Sans for reading and small titles (also inside the 3D labels and screens), JetBrains Mono for small print. Bricolage Grotesque and Kalam are gone.
-- **Stickers**: two on purpose, one for travel and one per game (Hangman for now). Add a game by adding a sticker with `href` and `cta` in stickers.json.
+- **Stickers**: two on purpose, one for travel and one per game (Hangman and Maze). Add a game by adding a sticker with `href` and `cta` in stickers.json.
 - **Rebuild**: installed parts ride with the case at every scroll position (they used to lag behind it mid-scroll).
 
 - **Phone model** (`buildPhone()` in laptop.ts): on screens 760px wide or less (decided before paint in Base.astro, class `phone-model`) the machine is a phone. Same ten stories; phone names come from `phone.names` in site.config (Display, Chip, Storage, Camera, Speakers, RAM, Battery, Sensors, Modem, USB-C port) and a few notes from `phone.jokes`. It stands facing you, turns in on load while the lock screen boots, and comes apart into rows that fit a narrow screen. Parts snap back onto the board in the titanium frame, the same rebuild loop as the laptop.
