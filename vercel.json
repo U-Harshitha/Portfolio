@@ -8,6 +8,8 @@
     { "source": "/hangman/:path*", "destination": "https://hangman-in-phoenix.onrender.com/hangman/:path*" },
     { "source": "/maze", "destination": "https://maze-in-phoenix.onrender.com/maze" },
     { "source": "/maze/:path*", "destination": "https://maze-in-phoenix.onrender.com/maze/:path*" },
+    { "source": "/research", "has": [{ "type": "header", "key": "user-agent", "value": ".*(LinkedInBot|Slackbot|Slack-ImgProxy|Twitterbot|facebookexternalhit|Facebot|Discordbot|WhatsApp|TelegramBot|redditbot|Embedly|SkypeUriPreview|Pinterestbot|Iframely|Mastodon|Bluesky|Applebot).*" }], "destination": "https://open-research-nexus-api.onrender.com/share" },
+    { "source": "/research/:path*", "has": [{ "type": "header", "key": "user-agent", "value": ".*(LinkedInBot|Slackbot|Slack-ImgProxy|Twitterbot|facebookexternalhit|Facebot|Discordbot|WhatsApp|TelegramBot|redditbot|Embedly|SkypeUriPreview|Pinterestbot|Iframely|Mastodon|Bluesky|Applebot).*" }], "destination": "https://open-research-nexus-api.onrender.com/share/:path*" },
     { "source": "/research", "destination": "https://open-research-nexus.onrender.com/research/" },
     { "source": "/research/:path*", "destination": "https://open-research-nexus.onrender.com/research/:path*" },
     { "source": "/courtroom", "destination": "https://multi-agent-courtroom.onrender.com/courtroom/" },
@@ -23,11 +25,19 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!research).*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/research(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(self), geolocation=()" }
       ]
     }
   ]
